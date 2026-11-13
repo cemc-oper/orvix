@@ -62,4 +62,4 @@ flowchart TD
 ## 下一步
 
 - [安装](installation.md)
-- [快速上手](quickstart.md) — 用 `local` 后端跑通完整流程，无需 HPC
+- [快速上手](quickstart.md) — 在 CMA-HPC2023-SC1 上跑通 SLURM 作业完整流程

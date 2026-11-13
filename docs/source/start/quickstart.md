@@ -1,182 +1,198 @@
 # 快速上手
 
-本教程用 **`local` 后端**（直接在本地运行，无需调度器）带你跑通
-生成 → 提交 → 查状态 → 监视 → 终止的完整流程，在任何 Linux 机器上都可以照着做。
-最后给出切换到真实集群的方法。
+本教程直接在 **CMA-HPC2023-SC1** 上跑通生成 → 提交 → 查询 → 监视 → 终止的完整流程。
+示例使用 SC1 的 SLURM 后端和 `serial` 队列，不需要额外编译示例程序。
 
-前置条件：已安装 orvix，见 [安装](installation.md)。
+> **HPC-only**：以下命令需要在 CMA-HPC2023-SC1 登录节点执行，并已完成
+> [orvix 安装](installation.md)。
 
-## 1. 编写作业脚本
+## 1. 准备 SC1 环境
+
+确认 orvix 与 SLURM 命令可用：
 
 ```bash
-mkdir -p orvix-demo && cd orvix-demo
+orvix version
+command -v sbatch squeue sacct scancel
 ```
 
-创建 `hello.sh`，头部用 `#ORVIX` 指令描述需求：
+在作业临时空间创建教程目录：
+
+```bash
+mkdir -p "/g7/JOB_TMP/${USER}/orvix-quickstart"
+cd "/g7/JOB_TMP/${USER}/orvix-quickstart"
+```
+
+SC1 会校验项目号是否属于提交用户。下面示例沿用 SC1 测试配置中的
+`project=105-04-01` 和 `application=GRAPES`，**复制脚本后必须先把 `project` 改成自己的项目号**。
+合法项目号可查看 `/opt/gridview/slurm/etc/luaconfig/ProjectInfo`，应用名可用 `modelname` 查询。
+如果这两个值不适用于你的账号，提交会被 SLURM 拒绝。
+
+## 2. 编写 SLURM 作业脚本
+
+创建 `hello.sh`：
 
 ```bash
 #!/bin/bash
-#ORVIX scheduler=local
-#ORVIX job-name=hello
-#ORVIX output=hello.out
+#ORVIX scheduler=slurm
+#ORVIX job-name=orvix-quickstart
+#ORVIX output=hello.%j.out
+#ORVIX error=hello.%j.err
+#ORVIX nodes=1
+#ORVIX ntasks=1
+#ORVIX cpus-per-task=1
+#ORVIX time=00:02:00
+#ORVIX queue=serial
+#ORVIX project=105-04-01
+#ORVIX application=GRAPES
 
-echo "Hello from $(hostname)"
-sleep 5
+set -euo pipefail
+
+echo "Job ID: ${SLURM_JOB_ID}"
+echo "Node:   $(hostname)"
+sleep 10
 echo "=== done ==="
 ```
 
-`output=hello.out` 让作业的标准输出写入 `hello.out`（`local` 后端由 orvix 自己重定向）。
+这里申请了 1 个节点、1 个任务和 2 分钟运行时限。输出文件名中的 `%j` 由 SLURM 替换为作业号，
+标准输出和标准错误分别写入 `hello.<作业号>.out` 与 `hello.<作业号>.err`。
 
-## 2. 生成翻译后的脚本（不提交）
+## 3. 生成并检查提交脚本
 
 ```bash
 $ orvix generate hello.sh
-Generated: /abs/path/orvix-demo/hello.sh.submit
+Generated: /g7/JOB_TMP/<用户>/orvix-quickstart/hello.sh.submit
 ```
 
-`local` 后端没有调度器指令，生成的脚本只是删掉了 `#ORVIX` 行：
+`generate` 只生成 `hello.sh.submit`，不会提交作业。脚本头部已转换为：
 
 ```bash
 #!/bin/bash
-echo "Hello from $(hostname)"
-sleep 5
-echo "=== done ==="
+#SBATCH --job-name=orvix-quickstart
+#SBATCH --output=hello.%j.out
+#SBATCH --error=hello.%j.err
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=1
+#SBATCH --time=00:02:00
+#SBATCH --partition=serial
+#SBATCH --wckey=105-04-01
+#SBATCH --comment=GRAPES
+
+set -euo pipefail
+
+# 后续作业内容保持不变……
 ```
 
-用 `--scheduler` 可以在**没有集群的机器上**预览其他后端的翻译结果，
-配合 `--output-script` 避免覆盖已有文件：
+其中 `queue` 映射为 SLURM 的 `--partition`，`project` 和 `application` 分别映射为
+`--wckey` 和 `--comment`。完整映射见 [调度器映射](../reference/scheduler-mapping.md)。
+
+## 4. 提交并保存作业号
 
 ```bash
-$ orvix generate --scheduler slurm --output-script hello.slurm.submit hello.sh
-Generated: hello.slurm.submit
-$ cat hello.slurm.submit
-#!/bin/bash
-#SBATCH --job-name=hello
-#SBATCH --output=hello.out
-
-echo "Hello from $(hostname)"
-sleep 5
-echo "=== done ==="
+$ job_id=$(orvix submit hello.sh)
+$ echo "${job_id}"
+12345678
 ```
 
-## 3. 提交作业
+`submit` 成功时 stdout 只有作业号，因此可以直接赋给 shell 变量。同目录下还会生成：
 
-```bash
-$ orvix submit hello.sh
-3334563
+```text
+hello.sh              原始脚本，内容不变
+hello.sh.submit       翻译后的脚本，实际提交给 sbatch
+hello.sh.info.yaml    作业元数据，status / watch / kill 的输入
+hello.sh.submit.log   提交命令与调度器返回信息
 ```
 
-输出的数字是作业号（`local` 后端即进程 PID）。同目录下现在有四类文件：
+如果提交失败，先查看 `hello.sh.submit.log`；项目号校验错误也会记录在其中。
 
-```
-hello.sh              原始脚本（不变）
-hello.sh.submit       翻译后的脚本，实际被执行的就是它
-hello.sh.info.yaml    作业元数据，后续命令都以它为输入
-hello.sh.submit.log   提交日志
-hello.out             作业输出（由 output= 指定）
-```
+## 5. 查询、监视并查看输出
 
-## 4. 查询与监视状态
+查询一次状态：
 
 ```bash
 $ orvix status hello.sh.info.yaml
 RUNNING
 ```
 
-`status` 默认打印调度器原始状态；加 `--format json` 可同时拿到归一化状态：
-
-```bash
-$ orvix status --format json hello.sh.info.yaml
-{"job_id":"3334563","scheduler":"local","state":"COMPLETED","raw_state":"FINISHED","terminal":true}
-```
-
-持续监视直到结束：
+持续监视直到作业到达终止态：
 
 ```bash
 $ orvix watch hello.sh.info.yaml
-[2026-11-09T13:56:20+08:00] RUNNING
-[2026-11-09T13:56:25+08:00] RUNNING
-[2026-11-09T13:56:29+08:00] COMPLETED
+[2026-11-13T10:00:00+08:00] RUNNING
+[2026-11-13T10:00:05+08:00] RUNNING
+[2026-11-13T10:00:10+08:00] COMPLETED
 ```
 
 也可以在提交时一步完成：`orvix submit --watch hello.sh`。
 
-作业结束后查看输出：
+作业结束后读取归一化状态，并查看输出：
 
 ```bash
-$ cat hello.out
-Hello from DESKTOP-7PJNF2G
+$ orvix status --format json hello.sh.info.yaml
+{"job_id":"12345678","scheduler":"slurm","state":"COMPLETED","raw_state":"COMPLETED","terminal":true}
+$ cat "hello.${job_id}.out"
+Job ID: 12345678
+Node:   <计算节点名>
 === done ===
 ```
 
-> **注意退出码语义**：`watch` 与 `submit --watch` 在作业失败、被取消、超时时同样返回 0；
-> `local` 后端甚至无法区分成功与失败（脚本非零退出也显示 `COMPLETED`）。
-> 要在脚本或 CI 里判断作业成败，请读取 `status --format json` 的 `state` 字段，
+> **注意退出码语义**：`watch` 与 `submit --watch` 在作业失败、被取消或超时时同样返回 0。
+> 在脚本中判断作业成败时，请读取 `status --format json` 的 `state` 字段，
 > 详见 [命令参考](../reference/cli.md)。
 
-## 5. 终止作业
+## 6. 终止正在运行的作业
 
-创建一个运行时间较长的脚本 `long.sh`：
-
-```bash
-#!/bin/bash
-#ORVIX scheduler=local
-#ORVIX job-name=long
-#ORVIX output=long.out
-
-echo "started"
-sleep 300
-echo "finished"
-```
-
-提交后立即终止：
-
-```bash
-$ orvix submit long.sh
-3334657
-$ orvix kill long.sh.info.yaml
-$ orvix status --format json long.sh.info.yaml
-{"job_id":"3334657","scheduler":"local","state":"COMPLETED","raw_state":"FINISHED","terminal":true}
-$ cat long.out
-started
-```
-
-`long.out` 只有 `started`，说明作业在 `sleep` 期间被终止。
-`kill` 是幂等的，对已结束的作业重复执行不会报错。
-
-## 6. 切换到真实集群
-
-> **HPC-only**：以下步骤需要 SLURM 或 Donau 环境。
-
-把脚本头部的指令换成集群对应的值，其余内容不变：
+创建 `long.sh`，仍使用上面相同的 SC1 资源参数，并将 `project` 改成自己的项目号：
 
 ```bash
 #!/bin/bash
 #ORVIX scheduler=slurm
-#ORVIX queue=normal
-#ORVIX job-name=hello
-#ORVIX output=hello.out
+#ORVIX job-name=orvix-quickstart-kill
+#ORVIX output=long.%j.out
+#ORVIX error=long.%j.err
 #ORVIX nodes=1
 #ORVIX ntasks=1
+#ORVIX cpus-per-task=1
 #ORVIX time=00:05:00
-#ORVIX project=105-01-01
-#ORVIX application=MCV
+#ORVIX queue=serial
+#ORVIX project=105-04-01
+#ORVIX application=GRAPES
 
-echo "Hello from $(hostname)"
+set -euo pipefail
+
+cleanup() {
+    echo "Received termination signal"
+    exit 0
+}
+trap cleanup SIGTERM SIGINT
+
+echo "Started on $(hostname)"
+sleep 300
+echo "=== done (not killed) ==="
 ```
 
-然后使用同样的命令：
+提交后，用 `orvix status long.sh.info.yaml` 观察状态；待状态变为 `RUNNING`，再终止并监视：
 
 ```bash
-orvix submit --watch hello.sh
+$ job_id=$(orvix submit long.sh)
+$ orvix status long.sh.info.yaml
+RUNNING
+$ orvix kill long.sh.info.yaml
+$ orvix watch long.sh.info.yaml
+[2026-11-13T10:05:00+08:00] RUNNING
+[2026-11-13T10:05:01+08:00] COMPLETED
+$ cat "long.${job_id}.out"
+Started on <计算节点名>
+Received termination signal
 ```
 
-`queue`、`project`、`application` 的取值由平台决定（CMA HPC 上后两者通常必填）。
-切换到 Donau 只需把 `scheduler` 改为 `donau` 并调整队列名；
-各后端的指令映射与状态差异见 [调度器映射](../reference/scheduler-mapping.md)。
+SC1 上 `kill` 默认先向整个 SLURM 作业发送 TERM，给脚本清理的机会，必要时再兜底取消。
+本例的 `trap` 捕获 TERM 后以 0 退出，所以最终状态为 `COMPLETED`，且输出中没有
+`=== done (not killed) ===`。`kill` 是幂等的，对已结束的作业重复执行不会报错。
 
 ## 下一步
 
+- [编写作业脚本](../guide/writing-scripts.md) — 指令语法、条件指令与常用资源配方
+- [提交与运行作业](../guide/running-jobs.md) — 自定义产物路径及脚本化用法
+- [与 ecFlow 集成](../guide/ecflow.md) — 将 orvix 接入工作流任务提交与终止链路
 - [指令参考](../reference/directives.md) — 全部 19 个指令键与后端支持矩阵
-- [命令参考](../reference/cli.md) — 各命令的选项、输出与退出码
-- [文件格式](../reference/file-formats.md) — `.submit` / `.info.yaml` / `.submit.log` 的完整格式
