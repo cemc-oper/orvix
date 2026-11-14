@@ -39,3 +39,6 @@ dist/
 
 # Sphinx docs build output
 docs/build/
+
+# uv documentation environment
+docs/.venv/

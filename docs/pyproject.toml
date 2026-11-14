@@ -1,0 +1,19 @@
+[project]
+name = "orvix-documentation"
+version = "0.0.0"
+description = "Documentation build dependencies for orvix"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+docs = [
+    "sphinx>=7.2",
+    "myst-parser>=3.0",
+    "pydata-sphinx-theme>=0.15",
+    "sphinx-copybutton>=0.5",
+    "sphinx-design>=0.6",
+    "sphinxcontrib-mermaid>=1.0",
+]
+
+[tool.uv]
+package = false

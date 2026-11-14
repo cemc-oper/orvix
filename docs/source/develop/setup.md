@@ -6,7 +6,8 @@
 
 - Go **1.26**（以 `go.mod` 的 `go` 指令为准）
 - `make`、`git`
-- 文档构建另需 Python 环境，见 [文档编写指南](documentation.md)
+- 文档构建另需 [uv](https://docs.astral.sh/uv/)，Python 与文档依赖由 uv 按
+  `docs/pyproject.toml` / `docs/uv.lock` 管理，见 [文档编写指南](documentation.md)
 
 环境准备：
 
@@ -81,7 +82,7 @@ go run . submit --debug --dry-run examples/hello.sh
 | `help` | 打印目标与变量说明 |
 
 可用变量：`GO_BUILD_FLAGS`（附加构建/测试参数）、`CGO_ENABLED`（默认 0）、`PKG`、`ARGS`、
-`PYTHON`（文档相关目标使用的解释器，默认 `python3`）。
+`UV`（文档目标使用的 uv 可执行文件，默认 `uv`）。
 
 ## 下一步
 

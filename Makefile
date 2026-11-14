@@ -1,5 +1,5 @@
 GO           ?= go
-PYTHON       ?= python3
+UV           ?= uv
 BIN_DIR      ?= bin
 PKG          ?= ./...
 # CGO disabled by default: produce a fully static binary with no libc
@@ -11,6 +11,8 @@ BINARY := orvix
 OUTPUT := $(BIN_DIR)/$(BINARY)
 
 GO_BUILD_FLAGS ?=
+
+DOCS_RUN = $(UV) run --project docs --group docs --locked
 
 .PHONY: all build build-all build-linux-amd64 build-linux-arm64 test regen-golden vet tidy clean run help docs-directives docs-check docs-html
 
@@ -54,15 +56,15 @@ run: build
 # (spec/jobspec/jobspec.schema.json) plus docs/data/directives.json.
 # Commit the regenerated fragment together with the contract change.
 docs-directives:
-	$(PYTHON) docs/tools/generate_directive_tables.py
+	$(DOCS_RUN) python docs/tools/generate_directive_tables.py
 
 # Drift gate used by CI: the committed fragment must match the schema and data.
 docs-check:
-	$(PYTHON) docs/tools/generate_directive_tables.py --check
+	$(DOCS_RUN) python docs/tools/generate_directive_tables.py --check
 
 # Strict documentation build (warnings as errors), includes the drift gate.
 docs-html: docs-check
-	$(PYTHON) -m sphinx -b html -W --keep-going -a -E docs/source docs/build/html
+	$(DOCS_RUN) python -m sphinx -b html -W --keep-going -a -E docs/source docs/build/html
 
 help:
 	@echo "Targets:"
@@ -84,6 +86,7 @@ help:
 	@echo "Variables:"
 	@echo "  GO_BUILD_FLAGS         Extra flags for go build/test/vet"
 	@echo "  CGO_ENABLED            0 (default) = fully static binary; 1 = link against system libc"
+	@echo "  UV                     uv executable used by documentation targets (default: uv)"
 
 $(BIN_DIR):
 	mkdir -p $(BIN_DIR)

@@ -106,23 +106,37 @@ make docs-html         # 严格构建文档（先跑 docs-check）
 
 ## 本地构建
 
-```bash
-pip install -r docs/requirements.txt
-cd docs && make html           # 输出 docs/build/html/
-```
-
-严格模式（警告即失败）加指令表漂移校验，提交前建议执行（在仓库根目录）：
+文档依赖声明在 `docs/pyproject.toml` 的 `docs` 依赖组中，版本由 `docs/uv.lock` 锁定。
+安装 [uv](https://docs.astral.sh/uv/) 后，在仓库根目录直接执行：
 
 ```bash
 make docs-html
 ```
 
-等价于：
+该目标通过 `uv run --project docs --group docs --locked` 自动创建 `docs/.venv`、安装锁定依赖，
+先检查指令表漂移，再以警告即错误模式构建；输出到 `docs/build/html/`，
+不需要预先激活 conda 或虚拟环境。
+
+只重新生成或检查指令表时使用同一环境：
 
 ```bash
-cd docs
-sphinx-build -b html -W --keep-going -a -E source build/html
+make docs-directives   # 重新生成
+make docs-check        # 校验产物是否与 schema/数据一致，不一致即失败并给出 diff
 ```
 
-线上版本由 Read the Docs 构建（配置 `.readthedocs.yaml`，Sphinx 配置 `docs/source/conf.py`）；
-CI 的 `docs` job 也会执行漂移校验与严格构建。
+开发中需要快速、非严格构建时，也可以：
+
+```bash
+cd docs && make html
+```
+
+严格构建等价于：
+
+```bash
+uv run --project docs --group docs --locked python -m sphinx -b html -W --keep-going -a -E docs/source docs/build/html
+```
+
+修改 `docs/pyproject.toml` 的 `docs` 依赖组后，运行 `uv lock --project docs` 更新锁文件，
+并将两者随同一个 commit 提交。线上 Read the Docs 在 install 阶段通过
+`uv sync --project docs --only-group docs --locked` 安装同一个依赖组；CI 使用
+`astral-sh/setup-uv`，本地、CI 与线上都以 `docs/uv.lock` 为依赖依据。

@@ -71,8 +71,7 @@ your local machine.
 
 Online documentation: <https://orvix.readthedocs.io/>
 
-- **Start** — Introduction, core concepts, installation, and a quickstart using the `local` backend
-  without an HPC cluster.
+- **Start** — Introduction, core concepts, installation, and a CMA-HPC2023-SC1 SLURM quickstart.
 - **Guide** — Writing job scripts, choosing a backend, submitting and scripting jobs, monitoring
   and termination, output-file management, ecFlow integration, workflow-generator usage, and
   troubleshooting.
@@ -81,10 +80,9 @@ Online documentation: <https://orvix.readthedocs.io/>
 - **Reference** — The complete directive set, commands and exit codes, scheduler mappings and
   states, file formats, environment variables, and the jobspec contract.
 
-Build the documentation locally:
+Build the documentation locally with uv (no virtual environment activation needed):
 
 ```bash
-pip install -r docs/requirements.txt
 cd docs && make html           # Output: docs/build/html/
 ```
 

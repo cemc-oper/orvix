@@ -50,6 +50,9 @@ make regen-golden      # 即 go test ./spec/jobspec/ -run TestConformanceGolden 
 | `docs` | 指令表漂移校验（`make docs-check`）+ 严格文档构建（`make docs-html`，警告即失败） |
 | `build` | linux/amd64 与 linux/arm64 交叉编译（CGO_ENABLED=0） |
 
+`docs` job 通过 `astral-sh/setup-uv` 安装 uv；本地与 CI 的文档命令都使用
+`uv run --project docs --group docs --locked`，从同一个 `docs/uv.lock` 还原依赖。
+
 发布流程见 [发布流程](releasing.md)。
 
 ## 4. 真实 HPC 集成测试

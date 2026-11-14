@@ -66,16 +66,15 @@ orvix kill myjob.sh.info.yaml    # 终止作业
 
 在线文档：<https://orvix.readthedocs.io/>
 
-- **开始** — 简介与核心概念、安装、快速上手（用 `local` 后端，无需 HPC）
+- **开始** — 简介与核心概念、安装、CMA-HPC2023-SC1 SLURM 快速上手
 - **指南** — 编写作业脚本、选择后端、提交与脚本化、监视与终止、产物管理、
   ecFlow 集成、被工作流生成器使用、故障排查
 - **开发** — 环境搭建、架构、测试策略、新增指令、新增后端、发布流程、文档编写
 - **参考** — 指令全集、命令与退出码、调度器映射与状态、文件格式、环境变量、jobspec 契约
 
-本地构建文档：
+本地使用 uv 构建文档（无需预先激活虚拟环境）：
 
 ```bash
-pip install -r docs/requirements.txt
 cd docs && make html           # 输出到 docs/build/html/
 ```
 
