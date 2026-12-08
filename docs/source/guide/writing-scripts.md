@@ -31,6 +31,7 @@ echo "running"
 - 指令**不做变量展开**：`#ORVIX output=$HOME/job.out` 里的 `$HOME` 会原样传给调度器。
   需要按环境变化时，在生成脚本的外层（工作流生成器、ecFlow 的 `%VAR%` 预处理）展开，
   或直接使用相对路径。
+- 在 `output` 和 `error` 中可用 `%j` 表示批作业号。例如 `output=fcst.%j.out` 在 SLURM 上生成 `--output=fcst.%j.out`，在 Donau 上生成 `-oo fcst.%J.out`。local 直接使用字面文件名。
 
 写完后先翻译检查一遍，不必真的提交：
 

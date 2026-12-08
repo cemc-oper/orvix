@@ -29,6 +29,19 @@ func dsub(orvixKey, flag string) Generator {
 	}
 }
 
+// Match %% as a pair so an escaped percent cannot start a job ID placeholder.
+var donauLogPathTokens = strings.NewReplacer("%%", "%%", "%j", "%J")
+
+func dsubLogPath(orvixKey, flag string) Generator {
+	return func(d *directive.Set) (string, bool) {
+		path := d.Get(orvixKey)
+		if path == "" {
+			return "", false
+		}
+		return fmt.Sprintf("#DSUB -%s %s", flag, donauLogPathTokens.Replace(path)), true
+	}
+}
+
 // dsubQ returns a Generator that emits "#DSUB -flag 'value'"
 // with the value wrapped in single quotes.
 func dsubQ(orvixKey, flag string) Generator {
@@ -125,8 +138,8 @@ func donauDescription(d *directive.Set) (string, bool) {
 func (d *Donau) PreambleFor(ds *directive.Set) ([]string, error) {
 	generators := []Generator{
 		dsub("job-name", "n"),
-		dsub("output", "oo"),
-		dsub("error", "eo"),
+		dsubLogPath("output", "oo"),
+		dsubLogPath("error", "eo"),
 		dsub("nodes", "nn"),
 		dsub("ntasks-per-node", "tpn"),
 		dsub("queue", "q"),

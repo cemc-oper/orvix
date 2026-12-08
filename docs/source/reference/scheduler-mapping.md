@@ -60,8 +60,8 @@
 | orvix 指令 | 输出 | 值处理 |
 |---|---|---|
 | `job-name` | `#DSUB -n <值>` | 原样 |
-| `output` | `#DSUB -oo <值>` | 原样 |
-| `error` | `#DSUB -eo <值>` | 原样 |
+| `output` | `#DSUB -oo <值>` | 作业号占位符 `%j` 转为 `%J` |
+| `error` | `#DSUB -eo <值>` | 同 `output` |
 | `nodes` | `#DSUB -nn <值>` | 原样 |
 | `ntasks-per-node` | `#DSUB -tpn <值>` | 原样 |
 | `queue` | `#DSUB -q <值>` | 原样 |
@@ -73,6 +73,9 @@
 | `project` + `application` | `#DSUB -d "<项目>:<应用>"` | 两者合并为一行；只设置其一时 `-d "<其一>"` |
 | `exclusive` | `#DSUB --exclusive` 或 `--exclusive <值>` | 裸键 / 带值 |
 | `ntasks` / `dependency` / `requeue` | 无对应指令 | 忽略 |
+
+在 `output` 和 `error` 的路径中，orvix 从左向右识别占位符。每对 `%%` 原样复制，单独的 `%j` 写成 `%J`。
+例如 `%j%j` 生成 `%J%J`，`%%j` 和 `%04j` 原样传给 Donau。其他格式由 Donau 解释，实际作业号由调度器填入。
 
 `dsub` 的输出为表格，作业号取 `JOBID` 表头下一行的首字段；解析不到时回退为
 "首字段是纯数字的行"。`orvix kill -s` 在 Donau 上直接报错，不支持自定义信号。

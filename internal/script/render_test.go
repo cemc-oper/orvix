@@ -44,6 +44,23 @@ func TestRenderShebangAfterLeadingBlankLines(t *testing.T) {
 	}
 }
 
+func TestRenderDonauJobIDOnlyInSelectedLogPaths(t *testing.T) {
+	src := "#!/bin/sh\n#ORVIX job-name=keep.%j\n#ORVIX output=default.out\n" +
+		"#ORVIX [scheduler=donau] output=forecast.%j.out\n\ndate +%j\n"
+	set, err := directive.ParseWithOverride([]byte(src), "donau")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Render([]byte(src), set, &scheduler.Donau{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "#!/bin/sh\n#DSUB -n keep.%j\n#DSUB -oo forecast.%J.out\n\ndate +%j\n"
+	if string(out) != want {
+		t.Errorf("rendered script = %q, want %q", out, want)
+	}
+}
+
 func TestRenderNoShebang(t *testing.T) {
 	src := "#ORVIX time=5:00\necho hi\n"
 	got := renderWithSlurm(t, src)

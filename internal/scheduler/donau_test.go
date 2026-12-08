@@ -43,6 +43,26 @@ func TestDonauPreambleSimpleMappings(t *testing.T) {
 	assert.Equal(t, want, lines)
 }
 
+func TestDonauPreambleLogPaths(t *testing.T) {
+	for _, tc := range []struct{ path, want string }{
+		{"forecast.%j", "forecast.%J"},
+		{"%j%j", "%J%J"},
+		{"%%j", "%%j"},
+		{"%%%j", "%%%J"},
+		{"%%%%j", "%%%%j"},
+		{"logs/%J.%04j.%A_%a.%I.%U.%G", "logs/%J.%04j.%A_%a.%I.%U.%G"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			set := mustParse(t, "#ORVIX output="+tc.path+".out\n#ORVIX error="+tc.path+".err\n")
+			lines, err := (&Donau{}).PreambleFor(set)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"#DSUB -oo " + tc.want + ".out", "#DSUB -eo " + tc.want + ".err"}, lines)
+			assert.Equal(t, tc.path+".out", set.Get("output"))
+			assert.Equal(t, tc.path+".err", set.Get("error"))
+		})
+	}
+}
+
 func TestDonauPreambleProjectApplicationCombined(t *testing.T) {
 	cases := []struct {
 		name string

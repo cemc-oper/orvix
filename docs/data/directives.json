@@ -63,13 +63,13 @@
       "backends": {"slurm": "`--nodelist`", "donau": "`-pn`", "local": "忽略"}
     },
     "output": {
-      "description": "标准输出文件",
-      "example": "output=job.out",
+      "description": "标准输出文件，SLURM 和 Donau 支持用 `%j` 表示批作业号",
+      "example": "output=job.%j.out",
       "backends": {"slurm": "`--output`", "donau": "`-oo`", "local": "由后端重定向 stdout"}
     },
     "error": {
       "description": "标准错误文件；未设置时 stderr 并入 `output`",
-      "example": "error=job.err",
+      "example": "error=job.%j.err",
       "backends": {"slurm": "`--error`", "donau": "`-eo`", "local": "由后端重定向 stderr"}
     },
     "account": {

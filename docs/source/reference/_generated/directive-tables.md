@@ -28,8 +28,8 @@
 
 | 指令 | 类型/默认 | 说明 | 示例 |
 |---|---|---|---|
-| `output` | 字符串 | 标准输出文件 | `output=job.out` |
-| `error` | 字符串 | 标准错误文件；未设置时 stderr 并入 `output` | `error=job.err` |
+| `output` | 字符串 | 标准输出文件，SLURM 和 Donau 支持用 `%j` 表示批作业号 | `output=job.%j.out` |
+| `error` | 字符串 | 标准错误文件；未设置时 stderr 并入 `output` | `error=job.%j.err` |
 
 ## 作业控制
 
