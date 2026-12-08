@@ -84,6 +84,11 @@
 汇总查询失败或缺少匹配的状态时，兼容旧客户端的 `djob -L <id>.0` 中独立的 `STATE` 字段。
 `TASK_STATE`、`EXIT_CODE` 和 `TRACE_MESSAGE` 描述单个任务及其重试过程，不能单独判定整个作业已结束。
 
+若汇总状态为 `FAILED`，`status --format json` 和 `watch` 会查询 `djob -L <id>.0`，
+读取轨迹中属于该作业的最后一次结束原因。若该次 `[JOB_FINISH]` 明确记载
+`job terminated by user`，归一化状态为 `CANCELLED`，JSON 的 `raw_state` 保留 `FAILED`。
+原因缺失、详情查询失败或作业因其他原因失败时，归一化状态仍为 `FAILED`。
+
 ## local
 
 不经过调度器，直接执行翻译后的脚本，因此**不产生任何调度器指令行**。
@@ -111,7 +116,7 @@
 | `RUNNING` | RUNNING | RUNNING | RUNNING |
 | `COMPLETED` | COMPLETED | SUCCEEDED、COMPLETED、DONE、FINISHED | FINISHED |
 | `FAILED` | FAILED、NODE_FAIL、BOOT_FAIL、DEADLINE、PREEMPTED、OUT_OF_MEMORY、OOM | FAILED、FAILURE、ABORTED、BOOT_FAIL、NODE_FAIL、DEADLINE、PREEMPTED、OUT_OF_MEMORY、OOM | — |
-| `CANCELLED` | CANCELLED | CANCELLED、CANCELED | — |
+| `CANCELLED` | CANCELLED | CANCELLED、CANCELED，或 FAILED 且该作业的结束原因明确为用户终止 | — |
 | `TIMEOUT` | TIMEOUT | TIMEOUT | — |
 | `UNKNOWN` | 其他 | 其他 | 其他 |
 

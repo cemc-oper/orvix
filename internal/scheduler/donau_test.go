@@ -460,3 +460,42 @@ func TestDonauNormalizeState(t *testing.T) {
 		})
 	}
 }
+
+func TestDonauJobFailureReason(t *testing.T) {
+	stub := newStubBin(t)
+	stub.add(t, "djob", `[[ "$*" == "-L 15217409.0" && -n "$DJOB_DETAIL" ]] || exit 255
+printf '%s\n' "$DJOB_DETAIL"`)
+	const trace = "TASK_STATE FAILED\nTRACE_MESSAGE:\n"
+	const record = "      2026/12/08 07:10:09    :    "
+	const killed = record + "[JOB_FINISH] Job 15217409 state is from RUNNING to FAILED, reason: job terminated by user.\n"
+	const failed = record + "[JOB_FINISH] Job 15217409 state is from RUNNING to FAILED, reason: job build failed.\n"
+	const control = record + "[JOB_CTRL] oper_xp terminate job 15217409 for the 1st time.\n"
+	const exit = "EXIT_CODE 10003\nEXIT_MESSAGE Job was terminated by oper_xp\n"
+	for _, tc := range []struct {
+		name, detail string
+		want         JobState
+	}{
+		{"SC5 user termination", trace + control + killed + exit, StateCancelled},
+		{"application failure", trace + failed, StateFailed},
+		{"only a terminate request", trace + control + exit, StateFailed},
+		{"only task exit fields", exit, StateFailed},
+		{"other job", trace + strings.ReplaceAll(killed, "15217409", "152174090"), StateFailed},
+		{"previous attempt", trace + killed + failed, StateFailed},
+		{"retry started", trace + killed + record + "[JOB_RETRY] Job 15217409 will retry", StateFailed},
+		{"text outside trace", trace + failed + exit + killed, StateFailed},
+		{"query unavailable", "", StateFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DJOB_DETAIL", tc.detail)
+			assert.Equal(t, tc.want, NormalizeJobState(&Donau{}, "15217409", "FAILED"))
+		})
+	}
+}
+
+func TestDonauNonFailureSkipsDetailedQuery(t *testing.T) {
+	stub := newStubBin(t)
+	stub.add(t, "djob", "exit 1")
+	assert.Equal(t, StateRunning, NormalizeJobState(&Donau{}, "42", "RUNNING"))
+	assert.Equal(t, StateCompleted, NormalizeJobState(&Donau{}, "42", "SUCCEEDED"))
+	assert.Empty(t, stub.calls(t))
+}

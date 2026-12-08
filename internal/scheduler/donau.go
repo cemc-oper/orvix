@@ -376,3 +376,40 @@ func (d *Donau) NormalizeState(raw string) JobState {
 		return StateUnknown
 	}
 }
+
+// SC5 exposes the job-level finish reason in the trace of djob -L <id>.0.
+// Task zero's exit code alone cannot explain a multi-task job's failure.
+func donauJobCancelled(jobID string) bool {
+	detail, err := queryDjob("-L", jobID+".0")
+	if err != nil {
+		log.Debugf("[donau] could not read finish reason: %v", err)
+		return false
+	}
+	var inTrace, cancelled bool
+	for line := range strings.Lines(detail) {
+		// Trace records start with: date time : [EVENT] Job <id> ...
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		if len(fields) < 3 || fields[2] != ":" {
+			if fields[0] == "TRACE_MESSAGE:" {
+				inTrace = true
+			} else if line[0] != ' ' && line[0] != '\t' {
+				inTrace = false
+			}
+			continue
+		}
+		if !inTrace || len(fields) < 7 || fields[4] != "Job" || fields[5] != jobID {
+			continue
+		}
+		switch fields[3] {
+		case "[JOB_FINISH]":
+			transition, reason, _ := strings.Cut(strings.Join(fields[6:], " "), ", reason: ")
+			cancelled = strings.HasSuffix(transition, " to FAILED") && strings.TrimSuffix(reason, ".") == "job terminated by user"
+		case "[JOB_RETRY]", "[JOB_START]", "[JOB_EXECUTION]":
+			cancelled = false
+		}
+	}
+	return cancelled
+}

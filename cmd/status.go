@@ -25,8 +25,7 @@ type statusJSON struct {
 	Terminal  bool   `json:"terminal"`
 }
 
-func newStatusJSON(info *jobinfo.JobInfo, sched scheduler.Scheduler, raw string) statusJSON {
-	normalized := sched.NormalizeState(raw)
+func newStatusJSON(info *jobinfo.JobInfo, raw string, normalized scheduler.JobState) statusJSON {
 	return statusJSON{
 		JobID:     info.JobID,
 		Scheduler: info.Scheduler,
@@ -68,10 +67,11 @@ var statusCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		log.Debugf("[status] raw state: %s, normalized: %s", st, sched.NormalizeState(st))
+		log.Debugf("[status] raw state: %s", st)
 
 		if statusFormat == "json" {
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(newStatusJSON(&info, sched, st))
+			state := scheduler.NormalizeJobState(sched, info.JobID, st)
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(newStatusJSON(&info, st, state))
 		}
 		fmt.Fprintln(cmd.OutOrStdout(), st)
 		return nil

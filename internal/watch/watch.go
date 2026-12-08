@@ -26,7 +26,7 @@ func Run(sched scheduler.Scheduler, jobID string, interval time.Duration, out io
 			return fmt.Errorf("status query failed: %w", err)
 		}
 
-		state := sched.NormalizeState(st)
+		state := scheduler.NormalizeJobState(sched, jobID, st)
 		log.Debugf("[watch] job %s state: %s (raw: %s)", jobID, state, st)
 		fmt.Fprintf(out, "[%s] %s\n", time.Now().Format(time.RFC3339), state)
 

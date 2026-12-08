@@ -11,32 +11,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/cemc-oper/orvix/internal/directive"
 	"github.com/cemc-oper/orvix/internal/jobinfo"
 	"github.com/cemc-oper/orvix/internal/scheduler"
 )
 
-// fakeScheduler implements scheduler.Scheduler with a fixed normalization.
-type fakeScheduler struct{ state scheduler.JobState }
-
-func (f *fakeScheduler) Name() string                                     { return "fake" }
-func (f *fakeScheduler) PreambleFor(d *directive.Set) ([]string, error)   { return nil, nil }
-func (f *fakeScheduler) Submit(scriptPath string) (string, string, error) { return "", "", nil }
-func (f *fakeScheduler) Status(jobID string) (string, error)              { return "", nil }
-func (f *fakeScheduler) Kill(jobID string, sig os.Signal) error           { return nil }
-func (f *fakeScheduler) NormalizeState(raw string) scheduler.JobState     { return f.state }
-
 func TestNewStatusJSON(t *testing.T) {
 	info := &jobinfo.JobInfo{Scheduler: "fake", JobID: "42"}
 
-	out := newStatusJSON(info, &fakeScheduler{state: scheduler.StateCompleted}, "DONE")
+	out := newStatusJSON(info, "DONE", scheduler.StateCompleted)
 	assert.Equal(t, "42", out.JobID)
 	assert.Equal(t, "fake", out.Scheduler)
 	assert.Equal(t, "COMPLETED", out.State)
 	assert.Equal(t, "DONE", out.RawState)
 	assert.True(t, out.Terminal)
 
-	out = newStatusJSON(info, &fakeScheduler{state: scheduler.StateRunning}, "RUNNING")
+	out = newStatusJSON(info, "RUNNING", scheduler.StateRunning)
 	assert.Equal(t, "RUNNING", out.State)
 	assert.False(t, out.Terminal)
 }
@@ -45,7 +34,7 @@ func TestStatusJSONEncoding(t *testing.T) {
 	info := &jobinfo.JobInfo{Scheduler: "slurm", JobID: "123"}
 	var buf bytes.Buffer
 	require.NoError(t, json.NewEncoder(&buf).Encode(
-		newStatusJSON(info, &fakeScheduler{state: scheduler.StateCancelled}, "CANCELLED by 30255")))
+		newStatusJSON(info, "CANCELLED by 30255", scheduler.StateCancelled)))
 
 	var decoded map[string]any
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &decoded))
