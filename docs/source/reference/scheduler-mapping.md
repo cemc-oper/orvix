@@ -8,7 +8,7 @@
 | 后端 | 提交命令 | 状态查询 | 终止命令 |
 |---|---|---|---|
 | `slurm` | `sbatch --parsable <脚本>` | `squeue -j <id> -h -o %T`，失败或为空回退 `sacct -j <id> -n -X -o State` | `scancel`（分阶段，见下） |
-| `donau` | `dsub -s <脚本>` | `djob -L <id>.0`，取 `STATE` 字段 | `djob -T <id>` |
+| `donau` | `dsub -s <脚本>` | `djob <id>`，读取该作业的 `JOB_STATE` 或 `STATE` 列 | `djob -T <id>` |
 | `local` | 直接启动子进程，作业号为 PID | 对 PID 发信号 0 探测 | 向进程组发信号 |
 
 ## SLURM
@@ -80,6 +80,10 @@
 `dsub` 的输出为表格，作业号取 `JOBID` 表头下一行的首字段；解析不到时回退为
 "首字段是纯数字的行"。`orvix kill -s` 在 Donau 上直接报错，不支持自定义信号。
 
+查询状态时按作业号匹配汇总表中的行。表中的 `SUCCEEDED` 对应 `COMPLETED` 终态。
+汇总查询失败或缺少匹配的状态时，兼容旧客户端的 `djob -L <id>.0` 中独立的 `STATE` 字段。
+`TASK_STATE`、`EXIT_CODE` 和 `TRACE_MESSAGE` 描述单个任务及其重试过程，不能单独判定整个作业已结束。
+
 ## local
 
 不经过调度器，直接执行翻译后的脚本，因此**不产生任何调度器指令行**。
@@ -105,7 +109,7 @@
 |---|---|---|---|
 | `PENDING` | PENDING、CONFIGURING | PENDING、WAITING、QUEUED、CONFIGURING | — |
 | `RUNNING` | RUNNING | RUNNING | RUNNING |
-| `COMPLETED` | COMPLETED | COMPLETED、DONE、FINISHED | FINISHED |
+| `COMPLETED` | COMPLETED | SUCCEEDED、COMPLETED、DONE、FINISHED | FINISHED |
 | `FAILED` | FAILED、NODE_FAIL、BOOT_FAIL、DEADLINE、PREEMPTED、OUT_OF_MEMORY、OOM | FAILED、FAILURE、ABORTED、BOOT_FAIL、NODE_FAIL、DEADLINE、PREEMPTED、OUT_OF_MEMORY、OOM | — |
 | `CANCELLED` | CANCELLED | CANCELLED、CANCELED | — |
 | `TIMEOUT` | TIMEOUT | TIMEOUT | — |

@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -362,6 +363,67 @@ func TestDonauPreambleSerial(t *testing.T) {
 	}
 }
 
+func TestDonauStatusReadJobSummary(t *testing.T) {
+	stub := newStubBin(t)
+	stub.add(t, "djob", `[[ $# == 1 && "$1" == 15214152 ]] || exit 255
+printf '%s\n' "$JOB_SUMMARY"`)
+	const header = "JOB_ID              JOB_NAME        USER            JOB_STATE       QUEUE           ACCOUNT         SUBMIT_NODE     JOB_CREATE_TIME"
+	const row = "15214152            orvix-hpc-test* oper_xp         SUCCEEDED       root.normal     root.normal     login-e03       2026/12/08 05:18:28"
+	for _, tc := range []struct{ name, summary, want string }{
+		{"sc5", header + "\n" + row, "SUCCEEDED"},
+		{"spaces in the job name", header + "\n" + strings.Replace(row, "orvix-hpc-test*", "forecast test  ", 1), "SUCCEEDED"},
+		{"job running during retry", "JOB_ID JOB_STATE\n15214151 FAILED\n15214152 RUNNING", "RUNNING"},
+		{"two projected columns", "JOB_ID  JOB_STATE\n15214152  PENDING", "PENDING"},
+		{"alternate summary header", "ID\tNAME\tSTATE\n15214152\ttest\tFAILED", "FAILED"},
+		{"unknown raw state", "JOB_ID JOB_STATE\n15214152 NEW_STATE", "NEW_STATE"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("JOB_SUMMARY", tc.summary)
+			state, err := (&Donau{}).Status("15214152")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, state)
+		})
+	}
+}
+
+func TestDonauStatusLegacyState(t *testing.T) {
+	stub := newStubBin(t)
+	stub.add(t, "djob", `if [[ "$*" != "-L 42.0" ]]; then exit 1; fi
+printf '%s\n' 'STATE_REASON pending resources' 'STATE WAITING'`)
+	state, err := (&Donau{}).Status("42")
+	require.NoError(t, err)
+	assert.Equal(t, "WAITING", state)
+}
+
+func TestDonauStatusMissingJob(t *testing.T) {
+	stub := newStubBin(t)
+	stub.add(t, "djob", `if [[ "$*" == "-L 42.0" ]]; then
+    printf '%s\n' 'TASK_STATE SUCCEEDED' 'EXIT_CODE 0' 'TRACE_MESSAGE:' '    STATE FAILED' '[JOB_FINISH] Job 42 state is from RUNNING to SUCCEEDED.'
+else
+    printf '%s\n' 'JOB_ID JOB_STATE' '421 SUCCEEDED' '42.0 SUCCEEDED' 'JOB_ID              JOB_NAME        USER            JOB_STATE' '42                  test run FAILED'
+fi`)
+	state, err := (&Donau{}).Status("42")
+	require.ErrorContains(t, err, "42")
+	assert.Empty(t, state)
+}
+
+func TestDonauStatusReportsCommandErrors(t *testing.T) {
+	stub := newStubBin(t)
+	stub.add(t, "djob", `echo 'Query denied' >&2; exit 255`)
+	_, err := (&Donau{}).Status("42")
+	require.ErrorContains(t, err, "djob 42")
+	assert.ErrorContains(t, err, "Query denied")
+	assert.ErrorContains(t, err, "exit status 255")
+}
+
+func TestDonauStatusRejectsOptionAsJobID(t *testing.T) {
+	stub := newStubBin(t)
+	stub.add(t, "djob", "exit 1")
+	_, err := (&Donau{}).Status("-T42")
+	require.Error(t, err)
+	assert.Empty(t, stub.calls(t))
+}
+
 func TestDonauNormalizeState(t *testing.T) {
 	cases := []struct {
 		raw  string
@@ -373,6 +435,7 @@ func TestDonauNormalizeState(t *testing.T) {
 		{"WAITING", StatePending},
 		{"QUEUED", StatePending},
 		{"COMPLETED", StateCompleted},
+		{"SUCCEEDED", StateCompleted},
 		{"DONE", StateCompleted},
 		{"FINISHED", StateCompleted},
 		{"FAILED", StateFailed},

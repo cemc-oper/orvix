@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -253,26 +254,93 @@ func (d *Donau) Submit(scriptPath string) (string, string, error) {
 }
 
 func (d *Donau) Status(jobID string) (string, error) {
-	log.Debugf("[donau] djob -L %s.0", jobID)
-	cmd := exec.Command("djob", "-L", jobID+".0")
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("djob failed: %w", err)
+	if _, err := strconv.ParseUint(jobID, 10, 64); err != nil {
+		return "", fmt.Errorf("invalid Donau job ID %q: %w", jobID, err)
 	}
-	// Parse djob -L output looking for a STATE line.
-	for _, line := range strings.Split(out.String(), "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(strings.ToUpper(line), "STATE") {
-			parts := strings.Fields(line)
-			if len(parts) >= 2 {
-				state := parts[1]
-				log.Debugf("[donau] djob state: %s", state)
-				return state, nil
+
+	summary, err := queryDjob(jobID)
+	if err == nil {
+		if state := donauSummaryState(summary, jobID); state != "" {
+			return state, nil
+		}
+		err = fmt.Errorf("djob %s: no matching job state in summary", jobID)
+	}
+
+	// Older clients report a STATE field in task detail. An explicit
+	// TASK_STATE only describes task zero, which may finish before the job.
+	detail, detailErr := queryDjob("-L", jobID+".0")
+	if detailErr == nil {
+		for line := range strings.Lines(detail) {
+			fields := strings.Fields(line)
+			if len(fields) == 0 {
+				continue
+			}
+			key := strings.TrimSuffix(fields[0], ":")
+			if strings.EqualFold(key, "TRACE_MESSAGE") {
+				break
+			}
+			if len(fields) >= 2 && strings.EqualFold(key, "STATE") {
+				return fields[1], nil
+			}
+		}
+		detailErr = fmt.Errorf("djob -L %s.0: no legacy STATE field", jobID)
+	}
+	return "", fmt.Errorf("%w (legacy query: %w)", err, detailErr)
+}
+
+// djob prints a fixed-width table on Donau SC5. A job name may contain spaces.
+func donauSummaryState(summary, jobID string) string {
+	stateColumn, stateOffset := -1, -1
+	for _, line := range strings.Split(summary, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		switch fields[0] {
+		case "JOB_ID", "JOBID", "ID":
+			stateColumn = slices.Index(fields, "JOB_STATE")
+			if stateColumn < 0 {
+				stateColumn = slices.Index(fields, "STATE")
+			}
+			stateOffset = -1
+			if stateColumn > 1 && strings.Contains(strings.TrimSpace(line), "  ") && !strings.ContainsRune(line, '\t') {
+				stateOffset = strings.Index(line+" ", " "+fields[stateColumn]+" ") + 1
+			}
+		case jobID:
+			column := stateColumn
+			if stateOffset > 0 {
+				if stateOffset >= len(line) || line[stateOffset-1] != ' ' || line[stateOffset] == ' ' {
+					continue
+				}
+				fields = strings.Fields(line[stateOffset:])
+				column = 0
+			}
+			if column >= 0 && column < len(fields) {
+				return fields[column]
 			}
 		}
 	}
-	return "", fmt.Errorf("djob: no STATE field found for job %s", jobID)
+	return ""
+}
+
+func queryDjob(args ...string) (string, error) {
+	label := "djob " + strings.Join(args, " ")
+	log.Debugf("[donau] %s", label)
+	cmd := exec.Command("djob", args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		message := strings.TrimSpace(stderr.String())
+		if message == "" {
+			message = strings.TrimSpace(string(out))
+		}
+		if message != "" {
+			err = fmt.Errorf("%w: %s", err, message)
+		}
+		return "", fmt.Errorf("%s: %w", label, err)
+	}
+	return string(out), nil
 }
 
 func (d *Donau) Kill(jobID string, sig os.Signal) error {
@@ -296,7 +364,7 @@ func (d *Donau) NormalizeState(raw string) JobState {
 		return StateRunning
 	case "PENDING", "WAITING", "QUEUED", "CONFIGURING":
 		return StatePending
-	case "COMPLETED", "DONE", "FINISHED":
+	case "SUCCEEDED", "COMPLETED", "DONE", "FINISHED":
 		return StateCompleted
 	case "FAILED", "FAILURE", "ABORTED", "BOOT_FAIL", "NODE_FAIL", "DEADLINE", "PREEMPTED", "OUT_OF_MEMORY", "OOM":
 		return StateFailed
