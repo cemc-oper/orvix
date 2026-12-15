@@ -33,6 +33,12 @@ type Scheduler interface {
 	NormalizeState(raw string) JobState
 }
 
+// ClusterSubmitter preserves a cluster name returned alongside the job ID.
+// An empty cluster means the submission succeeded without naming a cluster.
+type ClusterSubmitter interface {
+	SubmitWithCluster(scriptPath string) (jobID, command, cluster string, err error)
+}
+
 // For picks the scheduler implementation based on parsed directives.
 func For(d *directive.Set) (Scheduler, error) {
 	// local has no scheduler layer to honour output/error directives, so the

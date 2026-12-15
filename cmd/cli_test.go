@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,12 +46,23 @@ func runCLI(t *testing.T, wantExit int, args ...string) (string, string) {
 }
 
 // Restrict PATH to the stubs so a missing stub can never invoke a real scheduler.
-func stubCommands(t *testing.T, commands map[string]string) {
+func stubCommands(t *testing.T, commands map[string]string) func() []string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
+	log := filepath.Join(dir, "calls.log")
+	t.Setenv("ORVIX_TEST_CALLS", log)
 	for name, body := range commands {
-		script := "#!/bin/bash\n" + body + "\n"
+		script := "#!/bin/bash\n" + `echo "${0##*/} $*" >> "$ORVIX_TEST_CALLS"` + "\n" + body + "\n"
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755))
+	}
+	return func() []string {
+		t.Helper()
+		data, err := os.ReadFile(log)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		require.NoError(t, err)
+		return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	}
 }

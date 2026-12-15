@@ -17,6 +17,7 @@ import (
 type JobInfo struct {
 	Version         string        `yaml:"version,omitempty"`
 	Scheduler       string        `yaml:"scheduler"`
+	Cluster         *string       `yaml:"cluster,omitempty"` // nil for legacy files, empty for an unverified submission
 	JobID           string        `yaml:"job_id"`
 	SubmittedAt     time.Time     `yaml:"submitted_at"`
 	ScriptSource    string        `yaml:"script_source"`
@@ -26,6 +27,25 @@ type JobInfo struct {
 	User            string        `yaml:"user,omitempty"`
 	SubmitCommand   string        `yaml:"submit_command,omitempty"`
 	Directives      []DirectiveKV `yaml:"directives,omitempty"`
+}
+
+// UnmarshalYAML keeps an explicitly empty YAML key (cluster: null) distinct
+// from a legacy file. Only an absent cluster may skip the Slurm check.
+func (info *JobInfo) UnmarshalYAML(node *yaml.Node) error {
+	type record JobInfo
+	if err := node.Decode((*record)(info)); err != nil {
+		return err
+	}
+	if info.Scheduler == "slurm" && info.Cluster == nil {
+		var fields map[string]yaml.Node
+		if err := node.Decode(&fields); err != nil {
+			return err
+		}
+		if _, present := fields["cluster"]; present {
+			info.Cluster = new(string)
+		}
+	}
+	return nil
 }
 
 // CurrentHostUser returns the local identity for submission records and diagnostics.

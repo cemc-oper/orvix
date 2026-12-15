@@ -111,6 +111,16 @@ func (s *stubBin) scancelCalls(t *testing.T) []string {
 	return out
 }
 
+func TestSlurmSubmitReturnsBareJobID(t *testing.T) {
+	stubs := newStubBin(t)
+	stubs.add(t, "sbatch", "echo '42;cmb'")
+	id, command, err := (&SLURM{}).Submit("job.sh")
+	require.NoError(t, err)
+	assert.Equal(t, "42", id)
+	assert.Contains(t, command, "sbatch --parsable job.sh")
+	assert.Equal(t, []string{"sbatch --parsable job.sh"}, stubs.calls(t))
+}
+
 func TestSlurmStatusFallback(t *testing.T) {
 	for _, tc := range []struct {
 		name, queue, accounting, want string

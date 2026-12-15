@@ -8,9 +8,54 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
 	"github.com/cemc-oper/orvix/internal/directive"
 )
+
+func TestJobInfoClusterCompatibility(t *testing.T) {
+	for _, tc := range []struct {
+		name, scheduler, field, want string
+	}{
+		{"legacy", "slurm", "", ""},
+		{"named", "slurm", "cluster: cmb", "cmb"},
+		{"unknown", "slurm", `cluster: ""`, ""},
+		{"null", "slurm", "cluster: null", ""},
+		{"blank", "slurm", "cluster:", ""},
+		{"donau", "donau", "", ""},
+		{"local", "local", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "job.info.yaml")
+			src := "scheduler: " + tc.scheduler + "\njob_id: \"42\"\n" + tc.field + "\n"
+			require.NoError(t, os.WriteFile(path, []byte(src), 0o644))
+			info, err := Read(path)
+			require.NoError(t, err)
+			if tc.field == "" {
+				assert.Nil(t, info.Cluster)
+			} else {
+				require.NotNil(t, info.Cluster)
+				assert.Equal(t, tc.want, *info.Cluster)
+			}
+
+			require.NoError(t, Write(path, info))
+			data, err := os.ReadFile(path)
+			require.NoError(t, err)
+			if tc.field == "" {
+				assert.NotContains(t, string(data), "cluster:")
+			} else if tc.want == "" {
+				assert.Contains(t, string(data), `cluster: ""`)
+			}
+			var legacy struct {
+				Scheduler string `yaml:"scheduler"`
+				JobID     string `yaml:"job_id"`
+			}
+			require.NoError(t, yaml.Unmarshal(data, &legacy))
+			assert.Equal(t, tc.scheduler, legacy.Scheduler)
+			assert.Equal(t, "42", legacy.JobID)
+		})
+	}
+}
 
 func TestWriteRoundtrip(t *testing.T) {
 	dir := t.TempDir()

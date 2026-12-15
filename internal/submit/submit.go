@@ -87,7 +87,14 @@ func Run(opts Options) error {
 	}
 	log.Debug("[submit] wrote generated script")
 
-	jobID, submitCmd, err := sched.Submit(genScriptPath)
+	var jobID, submitCmd string
+	var cluster *string
+	if backend, ok := sched.(scheduler.ClusterSubmitter); ok {
+		cluster = new(string)
+		jobID, submitCmd, *cluster, err = backend.SubmitWithCluster(genScriptPath)
+	} else {
+		jobID, submitCmd, err = sched.Submit(genScriptPath)
+	}
 	if err != nil {
 		return wrap(fmt.Errorf("submit: %w", err), submitCmd)
 	}
@@ -98,6 +105,7 @@ func Run(opts Options) error {
 	info := jobinfo.JobInfo{
 		Version:         version.Version,
 		Scheduler:       sched.Name(),
+		Cluster:         cluster,
 		JobID:           jobID,
 		SubmittedAt:     now,
 		ScriptSource:    origPath,

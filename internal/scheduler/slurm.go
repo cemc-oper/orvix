@@ -116,21 +116,23 @@ func slurmNoRequeue(d *directive.Set) (string, bool) {
 }
 
 func (s *SLURM) Submit(scriptPath string) (string, string, error) {
+	id, command, _, err := s.SubmitWithCluster(scriptPath)
+	return id, command, err
+}
+
+func (s *SLURM) SubmitWithCluster(scriptPath string) (string, string, string, error) {
 	log.Debugf("[slurm] sbatch --parsable %s", scriptPath)
 	cmd := exec.Command("sbatch", "--parsable", scriptPath)
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf
 	if err := cmd.Run(); err != nil {
-		return "", cmd.String(), fmt.Errorf("sbatch failed: %s: %w", strings.TrimSpace(errBuf.String()), err)
+		return "", cmd.String(), "", fmt.Errorf("sbatch failed: %s: %w", strings.TrimSpace(errBuf.String()), err)
 	}
 	// --parsable returns "<jobid>" or "<jobid>;<cluster>".
-	id := strings.TrimSpace(out.String())
-	if i := strings.IndexByte(id, ';'); i > 0 {
-		id = id[:i]
-	}
-	log.Debugf("[slurm] sbatch returned job id: %s", id)
-	return id, cmd.String(), nil
+	id, cluster, _ := strings.Cut(strings.TrimSpace(out.String()), ";")
+	log.Debugf("[slurm] sbatch returned job id: %s, cluster: %q", id, cluster)
+	return strings.TrimSpace(id), cmd.String(), strings.TrimSpace(cluster), nil
 }
 
 func (s *SLURM) Status(jobID string) (string, error) {
