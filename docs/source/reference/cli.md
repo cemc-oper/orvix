@@ -57,6 +57,7 @@ $ orvix submit myjob.sh
 12345678
 ```
 
+(orvix-status)=
 ## orvix status
 
 ```bash
@@ -67,7 +68,7 @@ orvix status [--format text|json] <info.yaml>
 
 | 选项 | 默认 | 说明 |
 |---|---|---|
-| `--format=text\|json` | `text` | `text` 打印调度器原始状态；`json` 输出机器可读对象 |
+| `--format=text\|json` | `text` | `text` 打印原始状态，空状态显示 `UNKNOWN`。`json` 输出机器可读对象 |
 
 `--format json` 的字段：
 
@@ -76,7 +77,7 @@ orvix status [--format text|json] <info.yaml>
 | `job_id` | 作业号 |
 | `scheduler` | 后端名 |
 | `state` | 归一化状态，见 [调度器映射](scheduler-mapping.md) |
-| `raw_state` | 调度器原始状态字符串 |
+| `raw_state` | 调度器原始状态字符串，未取得状态时保留空字符串 |
 | `terminal` | 是否为终止状态 |
 
 ```bash
@@ -84,8 +85,18 @@ $ orvix status --format json myjob.sh.info.yaml
 {"job_id":"12345","scheduler":"slurm","state":"COMPLETED","raw_state":"COMPLETED","terminal":true}
 ```
 
-退出码：查询成功为 0（**与作业本身成败无关**）；info 文件缺失、缺 `job_id`、后端未知、
-`--format` 非法或调度器查询失败时为 1。
+SLURM 回退到 `sacct` 后，如果命令成功但没有状态，文本和 JSON 分别如下。
+
+```bash
+$ orvix status myjob.sh.info.yaml
+UNKNOWN
+$ orvix status --format json myjob.sh.info.yaml
+{"job_id":"12345","scheduler":"slurm","state":"UNKNOWN","raw_state":"","terminal":false}
+```
+
+成功返回状态（包括 `UNKNOWN`）时退出码为 0。**退出码不能说明作业是否成功。**
+info 文件缺失、缺 `job_id`、后端未知、`--format` 非法或状态查询失败时退出码为 1，
+错误写入 stderr。使用 `--debug` 不改变 stdout 的格式。
 
 ## orvix watch
 

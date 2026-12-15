@@ -6,16 +6,19 @@
 ## 查询状态
 
 ```bash
-orvix status myjob.sh.info.yaml                  # 调度器原始状态
+orvix status myjob.sh.info.yaml                  # 原始状态，空值显示 UNKNOWN
 orvix status --format json myjob.sh.info.yaml    # 原始 + 归一化状态
 ```
 
-几点实际有用的行为：
+**看到 `UNKNOWN` 时，先保留作业号并排查查询环境。** 这时无法确定作业是否仍在运行，
+直接重新提交可能产生重复作业。用 `orvix status --debug myjob.sh.info.yaml` 查看
+提交和查询两侧的主机、用户及调度器返回的信息。
 
-- **SLURM 有回退**：先 `squeue`，查不到或报错时回退 `sacct`，因此刚结束、已离开队列的
-  作业也能查到最终状态；两者都失败才报错。
-- **原始状态可能为空**：`squeue` 与 `sacct` 都没有内容时原始状态是空串，归一化为
-  `UNKNOWN`（常见于作业号很旧、记账已清理的情况）。
+旧脚本若通过空行或 `[ -z "$state" ]` 判断状态缺失，应改为检查 `UNKNOWN`，
+并单独处理命令执行失败。自动化调用建议使用 [JSON 输出](../reference/cli.md#orvix-status)，
+允许 `raw_state` 为空，结合 `state` 和 `terminal` 判断能否结束监视。
+
+- SLURM 先查 `squeue`，查不到或报错时再查 `sacct`，以便取得已离开队列的作业状态。
 - **local 只有两种状态**：`RUNNING` 与 `FINISHED`，归一化后分别是 `RUNNING` 与
   `COMPLETED`，无法反映脚本是否成功。
 - 状态字符串里的限定后缀（如 sacct 的 `CANCELLED by 30255`、SLURM 20.11 的 `CANCELLED+`）

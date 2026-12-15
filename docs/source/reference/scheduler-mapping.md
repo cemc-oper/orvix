@@ -125,10 +125,13 @@
 - **SLURM**：大写化并去首尾空白，取空白前的首个词，再去掉词尾的 `+` / `~` 后缀——因此
   sacct 的 `CANCELLED by 30255` 与 SLURM 20.11 的 `CANCELLED+` 都归一化为 `CANCELLED`。
 - **Donau**：仅大写化，不做去空白与取首词。
-- SLURM 的 `squeue` 与 `sacct` 都查不到内容时原始状态为空串，归一化结果为 `UNKNOWN`。
 
-`orvix status` 默认输出**原始状态**，`orvix status --format json` 同时给出
-`state`（归一化）与 `raw_state`（原始）；`orvix watch` 输出的是归一化状态。
+SLURM 的 `squeue` 失败或返回空白时会改查 `sacct`。若 `sacct` 成功但没有记录，
+原始状态为空串，归一化为 `UNKNOWN`。若 `sacct` 执行失败，orvix 返回查询错误。
+
+`orvix status` 原样显示非空状态（包括无法识别的状态和 `CANCELLED+` 等带后缀的状态），
+空状态显示 `UNKNOWN`。`orvix status --format json` 同时给出 `state` 和 `raw_state`，
+可区分“调度器未返回状态”和“返回了无法识别的状态”。`orvix watch` 输出归一化状态。
 
 ## 相关页面
 

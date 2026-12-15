@@ -40,9 +40,22 @@ cat /tmp/check.submit
 
 ## 状态与监视
 
+先将调试信息和状态分开查看。重定向 stderr 后，查询成功时 stdout 仍是单个 JSON 对象。
+
+```bash
+orvix status --format json --debug myjob.sh.info.yaml 2>status.debug
+cat status.debug
+```
+
+核对 `submit_host`、`submit_user`、`query_host` 和 `query_user`。
+SLURM 日志中的 `squeue returned empty` 表示查询成功但无结果。若出现 `exit status`
+或命令启动错误，查看同一行的失败原因。即使后续 `sacct` 成功，调试日志也会保留该原因。
+
 | 现象 | 原因 | 处置 |
 |---|---|---|
-| `status` 输出为空或 json 中 `state=UNKNOWN` | 作业已离开队列且 `sacct` 也无记录（作业号很旧、记账未开启/已清理） | 用 `sacct -j <作业号>` 手工确认；以集群侧为准 |
+| `status` 打印 `UNKNOWN`，JSON 中 `raw_state=""` | 未取得状态，可能是查询环境不同或记账记录不可用 | 核对提交集群、用户和作业号，在原集群执行 `sacct -j <作业号>` |
+| JSON 中 `state="UNKNOWN"`，但有原始值 | 后端返回了尚未映射的状态 | 查看 `raw_state` 和[调度器映射](../reference/scheduler-mapping.md) |
+| `status` 退出 1，错误中包含 `sacct` | 回退查询执行失败 | 查看 stderr 中两条命令的结果，检查调度器工具和记账服务 |
 | `watch` 一直不结束 | 状态持续 `UNKNOWN`，而它不是终止态；或作业确实还在运行 | 用 `timeout 30m orvix watch ...` 限时；查集群状态 |
 | `watch` 返回 0 但作业失败了 | **设计如此**：到达任何终止态都返回 0 | 用 `status --format json` 的 `state` 判断成败 |
 | local 作业显示 `COMPLETED`，但脚本明明失败 | local 只有运行中/已结束两种状态，拿不到退出码 | 检查脚本输出与产物；本地验证成败需脚本自行断言 |
