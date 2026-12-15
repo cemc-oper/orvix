@@ -65,8 +65,6 @@ func TestSlurmRequeueAbsentEmitsNothing(t *testing.T) {
 	assert.Equal(t, []string{"#SBATCH --nodes=2"}, lines)
 }
 
-// --- Kill tests --------------------------------------------------------------
-
 // stubBin installs fake scheduler CLI stubs in a temp dir prepended to PATH.
 // Every stub first logs its invocation as "<name> <args>" to $STUB_LOG.
 type stubBin struct {
@@ -111,6 +109,39 @@ func (s *stubBin) scancelCalls(t *testing.T) []string {
 		}
 	}
 	return out
+}
+
+func TestSlurmStatusFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name, queue, accounting, want string
+		wantErr                       bool
+	}{
+		{"queued", "echo PENDING", "", "PENDING", false},
+		{"queue empty", "exit 0", "echo ' CANCELLED+ '", "CANCELLED+", false},
+		{"queue failed", "exit 1", "echo COMPLETED", "COMPLETED", false},
+		{"no records", "echo ' '", "exit 0", "", false},
+		{"queue failed and no record", "exit 1", "echo ' '", "", false},
+		{"queue empty and accounting failed", "exit 0", "exit 2", "", true},
+		{"both failed", "exit 1", "exit 2", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubs := newStubBin(t)
+			stubs.add(t, "squeue", tc.queue)
+			stubs.add(t, "sacct", tc.accounting)
+			raw, err := (&SLURM{}).Status("42")
+			if tc.wantErr {
+				require.ErrorContains(t, err, "sacct")
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tc.want, raw)
+			calls := []string{"squeue -j 42 -h -o %T"}
+			if tc.accounting != "" {
+				calls = append(calls, "sacct -j 42 -n -X -o State")
+			}
+			assert.Equal(t, calls, stubs.calls(t))
+		})
+	}
 }
 
 func TestSlurmKillDefaultJobEndsDuringGrace(t *testing.T) {

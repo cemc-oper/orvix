@@ -84,3 +84,39 @@ func TestStatusCmdRejectsUnknownFormat(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown --format")
 }
+
+func TestStatusSlurmCLI(t *testing.T) {
+	info := filepath.Join(t.TempDir(), "job.info.yaml")
+	require.NoError(t, jobinfo.Write(info, jobinfo.JobInfo{
+		Scheduler: "slurm", JobID: "42", Hostname: "login_b11", User: "operator",
+	}))
+	for _, tc := range []struct {
+		name, queue, accounting, text, state, raw string
+	}{
+		{"in queue", "echo PENDING", "exit 99", "PENDING\n", "PENDING", "PENDING"},
+		{"queue failed and no record", "echo 'invalid job' >&2; exit 1", "exit 0", "\n", "UNKNOWN", ""},
+		{"both empty", "exit 0", "echo '  '", "\n", "UNKNOWN", ""},
+		{"unknown nonempty state", "echo SUSPENDED", "exit 99", "SUSPENDED\n", "UNKNOWN", "SUSPENDED"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubCommands(t, map[string]string{"squeue": tc.queue, "sacct": tc.accounting})
+			out, stderr := runCLI(t, 0, "status", info)
+			assert.Equal(t, tc.text, out)
+			assert.Empty(t, stderr)
+
+			out, stderr = runCLI(t, 0, "status", info, "--debug", "--format", "json")
+			assert.Contains(t, stderr, "[slurm] squeue -j 42 -h -o %T")
+			want, err := json.Marshal(statusJSON{JobID: "42", Scheduler: "slurm", State: tc.state, RawState: tc.raw})
+			require.NoError(t, err)
+			assert.JSONEq(t, string(want), out)
+		})
+	}
+
+	t.Run("query failed", func(t *testing.T) {
+		stubCommands(t, map[string]string{"squeue": "exit 1", "sacct": "exit 2"})
+		out, stderr := runCLI(t, 1, "status", info)
+		assert.Empty(t, out)
+		assert.Contains(t, stderr, "squeue")
+		assert.Contains(t, stderr, "sacct")
+	})
+}
