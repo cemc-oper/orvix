@@ -19,7 +19,7 @@ orvix submit --scheduler donau myjob.sh     # 不改脚本，直接换后端
 
 | 后端 | 适用场景 | 主要限制 |
 |---|---|---|
-| `slurm` | SLURM 集群上的生产作业 | 需要 `sbatch` / `squeue` / `sacct` / `scancel` 可用 |
+| `slurm` | SLURM 集群上的生产作业 | 需要 `sbatch` / `scontrol` / `squeue` / `sacct` / `scancel` 可用 |
 | `donau` | 华为 Donau 集群上的生产作业 | 不支持 `ntasks`、`dependency`、`requeue`；kill 不能指定信号 |
 | `local` | 开发机/WSL 上调试脚本与流程、无调度器环境 | 无资源控制；状态只有运行中/已结束，**拿不到退出码** |
 

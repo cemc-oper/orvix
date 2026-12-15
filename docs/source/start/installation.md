@@ -10,7 +10,7 @@ orvix 自身无运行期依赖，但提交、查询和终止作业时要调用�
 
 | 后端 | 需要的命令 |
 |---|---|
-| `slurm` | `sbatch`、`squeue`、`sacct`、`scancel` |
+| `slurm` | `sbatch`、`scontrol`、`squeue`、`sacct`、`scancel` |
 | `donau` | `dsub`、`djob` |
 | `local` | 无 |
 
@@ -18,7 +18,7 @@ orvix 自身无运行期依赖，但提交、查询和终止作业时要调用�
 （例如 ecFlow server 进程）可见。例如在 SLURM 登录节点上检查：
 
 ```bash
-command -v sbatch squeue sacct scancel
+command -v sbatch scontrol squeue sacct scancel
 ```
 
 使用下载或 `go install` 之外的源码构建方式时，还需要 Go 工具链、`make` 和 `git`；

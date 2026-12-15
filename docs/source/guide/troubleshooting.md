@@ -59,7 +59,23 @@ SLURM 日志中的 `squeue returned empty` 表示查询成功但无结果。若�
 | `watch` 一直不结束 | 状态持续 `UNKNOWN`，而它不是终止态；或作业确实还在运行 | 用 `timeout 30m orvix watch ...` 限时；查集群状态 |
 | `watch` 返回 0 但作业失败了 | **设计如此**：到达任何终止态都返回 0 | 用 `status --format json` 的 `state` 判断成败 |
 | local 作业显示 `COMPLETED`，但脚本明明失败 | local 只有运行中/已结束两种状态，拿不到退出码 | 检查脚本输出与产物；本地验证成败需脚本自行断言 |
-| `status` 报 `missing job_id` / 读取失败 | `.info.yaml` 被删、被移动或损坏 | 用调度器原生命令按作业号查询；重新提交生成新 sidecar |
+| `status` 报 `missing job_id` / 读取失败 | `.info.yaml` 被删、被移动或损坏 | 保留现有文件和提交日志，在原集群核对作业身份，避免直接重提 |
+
+(slurm-cluster-recovery)=
+## 核对 SLURM 作业所属集群
+
+1. 先看 `.info.yaml` 的 `cluster` 字段和提交日志。在执行命令的环境中运行
+   `env -u SLURM_CLUSTERS scontrol show config | grep '^ClusterName'`，确认本地集群。
+   若提示 `belongs to cluster`，请回到该作业所属的集群操作。
+2. 若提示 `cannot verify`，检查 `scontrol` 能否执行、控制器是否可达，以及
+   [集群选择环境变量](../reference/configuration.md#slurm-cluster-env)是否指向多个目标。
+   修复环境后，先用 `orvix status --debug` 加原文件路径核对结果。
+3. 若 `cluster: ""`，探测失败时的信息已写入文件。保留原件，在提交环境中按作业号、
+   所有者、提交时间和脚本核对实际归属。只有确认无误后，才在副本中填入核实过的
+   `cluster` 并用 `status` 验证。不要删除该字段或根据登录节点名称猜测集群。
+
+旧文件缺少 `cluster` 时，`kill` 会在 stderr 警告后继续取消。操作前请先完成归属核对。
+**切勿用 `kill` 试探作业是否存在。**
 
 ## 终止
 
@@ -69,7 +85,7 @@ SLURM 日志中的 `squeue returned empty` 表示查询成功但无结果。若�
 | `kill` 之后脚本的 trap 没执行 | 显式 `-s` 用了不可捕获的信号（如 KILL），或清理超过宽限期 | 用默认 TERM 路径；调大 `ORVIX_SLURM_KILL_GRACE` |
 | SLURM 上 `kill` 很快返回，作业却还在 | 处于 PENDING 时直接 `scancel`，或宽限期后兜底 `scancel` 需要时间 | 稍等并用 `squeue` 复核 |
 | Donau 上 `kill -s TERM` 报错 | Donau 不支持自定义信号 | 去掉 `-s`，使用默认 `djob -T` |
-| ecFlow 里任务已 aborted，集群作业仍在跑 | `.info.yaml` 缺失或 `job_id` 不对，kill 链路断在 orvix 之前 | 检查 sidecar；必要时手工 `scancel <作业号>` |
+| ecFlow 里任务已 aborted，集群作业仍在跑 | 提交记录缺失、作业号不符或集群校验失败 | 检查 server 的命令日志和作业归属，见[与 ecFlow 集成](ecflow.md) |
 
 ## 相关页面
 

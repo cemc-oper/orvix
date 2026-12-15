@@ -39,7 +39,20 @@
 
 **空值会生成空旗标**：`#ORVIX project=` 产出 `#SBATCH --wckey=`。不需要的键请整行删除。
 
-`sbatch --parsable` 返回的 `<jobid>;<cluster>` 形式只取作业号部分。
+(slurm-submission-cluster)=
+### 提交集群
+
+`sbatch --parsable` 返回 `<jobid>;<cluster>` 时，orvix 分开保存作业号和实际集群名。
+普通 `submit` 的 stdout 和提交日志的成功输出仍只有作业号。
+
+若只返回作业号，orvix 先检查[集群选择环境变量](configuration.md#slurm-cluster-env)
+和脚本开头生效的 `#SBATCH -M` / `--clusters` 指令。显式选过集群时，登录节点的配置
+无法证明作业实际提交到哪里。其余情况下，orvix 从 `scontrol show config` 中读取唯一、
+非空的 `ClusterName`。归属无法确认时写入 [空集群字段](file-formats.md#slurm-info-cluster)
+并向 stderr 发出警告。已提交的作业不会因此重新提交。
+
+后续操作先执行 [集群校验](cli.md#slurm-cluster-check)。`generate`、`submit --dry-run`、
+失败的 `sbatch`、Donau 和 local 均不触发集群探测。
 
 ### 默认 kill 的分阶段过程
 

@@ -24,6 +24,22 @@ orvix status --format json myjob.sh.info.yaml    # 原始 + 归一化状态
 - 状态字符串里的限定后缀（如 sacct 的 `CANCELLED by 30255`、SLURM 20.11 的 `CANCELLED+`）
   在 SLURM 归一化时只取状态名本身。
 
+## 在不同登录节点管理 SLURM 作业
+
+登录节点可以不同，但它们需要连接到同一集群。即使用户名、队列和作业号相同，
+两个集群也可能分别有一个这样的作业。先在准备操作的环境中检查提交记录和当前配置。
+
+```bash
+grep -E '^(cluster|job_id|hostname|user):' myjob.sh.info.yaml
+env -u SLURM_CLUSTERS scontrol show config | grep '^ClusterName'
+orvix status --debug myjob.sh.info.yaml
+```
+
+若作业属于 `cmb`，当前连接到 `cma`，请回到连接 `cmb` 的节点操作。
+程序会在轮询或发信号之前停止，详见 [SLURM 集群校验](../reference/cli.md#slurm-cluster-check)。
+若文件缺少集群字段，**旧版作业没有跨集群保护**，请先独立确认目标再执行 `kill`。
+有字段但值为空时按[集群归属排查步骤](troubleshooting.md#slurm-cluster-recovery)处理。
+
 ## 持续监视
 
 ```bash
@@ -55,7 +71,8 @@ orvix kill -s KILL myjob.sh.info.yaml      # 显式指定信号（Donau 不支�
 | `donau` | `djob -T <作业号>` | 无信号可选，指定 `-s` 会报错 |
 | `local` | 向整个进程组发 SIGTERM | 默认即可；需要强杀用 `-s KILL` |
 
-对已结束的作业重复执行 `kill` 视为成功，可以放心在清理脚本里调用。
+SLURM 上，在集群校验通过并确认作业身份后，对已结束作业重复执行 `kill` 视为成功。
+集群校验无法识别同一集群中已被复用的作业号，清理历史文件前应核对提交时间和作业所有者。
 
 ### 让脚本有机会清理
 
@@ -101,8 +118,8 @@ squeue -j <作业号>
 sacct -j <作业号> --format=JobID,JobName,State
 ```
 
-如果 `.info.yaml` 已经丢失，orvix 无法定位作业，只能直接用调度器原生命令
-（`scancel <作业号>` / `djob -T <作业号>`）处理，见 [故障排查](troubleshooting.md)。
+如果 `.info.yaml` 已经丢失，orvix 无法定位作业。请在已确认的提交集群核对作业身份，
+见 [故障排查](troubleshooting.md)。
 
 ## 相关页面
 

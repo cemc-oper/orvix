@@ -20,8 +20,8 @@ orvix submit 读取 %ECF_JOB%（head/tail 已展开、变量已替换的作业�
 作业在计算节点运行：head.h 的 ecflow_client --init 置为 active，
   tail.h 的 --complete（或 ERR trap 的 --abort）回报最终状态
   ▼
-kill 时：orvix kill 读取 .info.yaml 中的 scheduler + job_id，
-  向对应调度器发取消（scancel / djob -T）
+kill 时：orvix kill 读取 .info.yaml 中的 scheduler、job_id 和可选的 cluster，
+  校验通过后向对应调度器发取消（scancel / djob -T）
 ```
 
 **sidecar 是 kill 链路的关键**：ecFlow 只知道任务路径（如 `/suite/family/task`），
@@ -42,6 +42,11 @@ edit ECF_KILL_CMD '%ORVIX_BIN% kill %ECF_JOB%.info.yaml'
 部署要点：
 
 - `ORVIX_BIN` 必须对 **ecflow_server 进程**可用；不确定时写绝对路径。
+- SLURM 提交和取消命令的运行环境都需要能执行 `scontrol show config`。
+  检查 server 实际使用的 `PATH`、`SLURM_CONF` 和[集群选择变量](../reference/configuration.md#slurm-cluster-env)。
+  切换 server 节点时，先确认新节点连接到在途作业的提交集群，再恢复取消操作。
+- 同步更新提交端和管理端的 orvix。旧版管理端会忽略新增的集群字段。
+  已有的旧文件缺少该字段，升级程序后仍需人工确认所属集群。
 - `ECF_HOME` 目录要提前创建，server 不会自动创建。
 - 作业脚本（`.ecf`）里的 `#ORVIX` 指令同样遵守解析规则：写在开头注释区，
   用 `queue=` 而不是已废弃的 `partition=`。
@@ -89,7 +94,7 @@ task.1.out            作业输出（ECF_JOBOUT）
 |---|---|
 | 任务 submitted 后不动 | `ORVIX_BIN` 是否在 server 进程 PATH 中；`%ECF_JOB%.submit` 是否生成 |
 | 作业被调度器拒绝 | 队列名是否合法；`.submit.log` 中的错误；是否有空旗标 |
-| `--kill` 后调度器作业仍在 | `.info.yaml` 是否存在且 `job_id` 正确；用 `squeue -u $USER` 复核 |
+| `--kill` 后调度器作业仍在 | 核对 `.info.yaml` 的作业号及集群。若 stderr 包含 `refusing to cancel`，校验已阻止取消，在原集群复核作业 |
 | 任务一直 active 不变 complete | `tail.h` 是否被包含；作业输出里是否有 `ecflow_client` 报错 |
 
 更多通用症状见 [故障排查](troubleshooting.md)。

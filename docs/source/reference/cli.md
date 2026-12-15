@@ -35,7 +35,8 @@ Generated: /abs/path/myjob.sh.submit
 orvix submit [flags] <脚本>
 ```
 
-生成翻译后的脚本并提交，成功时 stdout 只打印一行作业号。
+生成翻译后的脚本并提交。普通提交成功时 stdout 只打印一行作业号，
+`--watch` 会在作业号之后继续输出监视结果。
 
 | 选项 | 默认 | 说明 |
 |---|---|---|
@@ -56,6 +57,25 @@ orvix submit [flags] <脚本>
 $ orvix submit myjob.sh
 12345678
 ```
+
+SLURM 已接收作业但无法确认集群时，普通提交仍写出作业号和 info，发出警告并退出 0。
+若同时指定 `--watch`，监视可能失败。此时提交成功的记录仍然有效，请先核对已有作业。
+
+(slurm-cluster-check)=
+## SLURM 集群校验
+
+对带 [`cluster` 字段](file-formats.md#slurm-info-cluster) 的 SLURM 作业，orvix 在按作业号
+执行命令前核对当前集群。校验未通过时不会执行 `squeue`、`sacct` 或 `scancel`。
+
+| 条件 | `status` | `watch` 和 `submit --watch` 的监视阶段 | `kill`，包括 `-s` |
+|---|---|---|---|
+| 集群一致 | 正常查询 | 正常轮询 | 正常取消 |
+| 集群名不同 | stderr 警告，输出 `UNKNOWN` 或空状态 JSON，退出 0 | 退出 1，不进入轮询 | 拒绝取消，退出 1 |
+| 提交集群为空、探测失败或目标有歧义 | stderr 报错，stdout 为空，退出 1 | 退出 1，不进入轮询 | 拒绝取消，退出 1 |
+| 旧文件缺少该字段 | 按作业号查询 | 按作业号轮询 | 警告后按作业号取消 |
+
+orvix 不会自动切换集群。环境要求见 [集群选择](configuration.md#slurm-cluster-env)。
+Donau 和 local 的命令不依赖 SLURM。
 
 (orvix-status)=
 ## orvix status
@@ -117,10 +137,10 @@ $ orvix watch myjob.sh.info.yaml
 [2026-05-22T10:02:00Z] COMPLETED
 ```
 
-**退出码警示**：到达任何终止态——包括 `FAILED`、`CANCELLED`、`TIMEOUT`——都返回成功（0）。
-只有状态查询本身失败时才打印 `[时间戳] ERROR: ...` 并非零退出。
-另外 `UNKNOWN` 不是终止态，状态一直无法识别时 watch 不会自行结束。
-`submit --watch` 的退出码语义与此相同。
+到达任何终止态（包括 `FAILED`、`CANCELLED`、`TIMEOUT`）都返回 0。
+若[集群校验](#slurm-cluster-check)失败，监视开始前就会报错。轮询期间查询失败会打印
+`[时间戳] ERROR: ...` 并非零退出。正常轮询中的 `UNKNOWN` 会继续等待下一次查询。
+`submit --watch` 的监视阶段遵循同样的规则。
 
 因此**不要用 `orvix watch` / `orvix submit --watch` 的退出码判断作业成败**；
 在脚本或 CI 中请在 watch 结束后再读 `orvix status --format json` 的 `state` 字段：
@@ -143,7 +163,7 @@ fi
 orvix kill [flags] <info.yaml>
 ```
 
-终止作业。对已结束的作业重复执行视为成功（幂等）。
+终止作业。SLURM 先执行[集群校验](#slurm-cluster-check)，通过后沿用对已结束作业的幂等处理。
 
 | 选项 | 默认 | 说明 |
 |---|---|---|

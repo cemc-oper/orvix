@@ -29,10 +29,10 @@ internal/
    选定 slurm / donau / local 后端。
 3. **改写脚本** — `script.Render` 生成可运行脚本：保留 shebang、插入调度器指令块、
    删除 `#ORVIX` 行、其余内容原样保留。
-4. **提交** — 后端执行原生提交命令（如 `sbatch --parsable`），捕获作业 ID。
+4. **提交** — 后端执行原生提交命令（如 `sbatch --parsable`），捕获作业 ID 和可用的集群名。
 5. **记录** — `jobinfo.Write` 在原脚本旁写入 `.info.yaml` sidecar
-   （作业 ID、调度器、提交命令、解析后的指令等）。
-6. **监视**（可选）— `--watch` 时 `watch.Run` 轮询状态直到终止状态。
+   （作业 ID、调度器、集群、提交命令、解析后的指令等）。
+6. **监视**（可选）— `--watch` 直接将本次提交的 `JobInfo` 传给 `watch.Run`，执行校验后轮询。
 
 `orvix generate` 只执行 1–3 并写出 `.submit` 文件。两者的产物差异：
 
@@ -66,6 +66,21 @@ type Scheduler interface {
 - `NormalizeState` 把调度器原生状态归一化为 `JobState`
   （PENDING / RUNNING / COMPLETED / FAILED / CANCELLED / TIMEOUT / UNKNOWN），
   `watch` 只依赖归一化状态判断终止。
+
+### 可选的集群能力
+
+SLURM 实现 `scheduler.ClusterSubmitter`。提交管线在 `SubmitWithCluster` 和普通
+`Submit` 之间选择一个入口，只执行一次提交。回执缺少集群名时才尝试
+`LocalSubmissionCluster`。保留作业号和成功日志，避免把后续的探测失败当成提交失败。
+
+`status`、`watch.Run`、`kill` 在第一次按作业号操作前调用 `scheduler.CheckCluster`。
+它只对有集群字段且实现 `ClusterName` 的后端生效。`ClusterMismatchError` 表示已取得
+两个不同的集群名，其他错误表示无法完成校验。只有 `status` 将前者转成带警告的空状态。
+校验在 `Scheduler.Kill` 之前完成，覆盖直接发信号、排队取消和分阶段取消。
+
+每条命令创建独立的 `SLURM` 实例。`sync.Once` 让同一次提交和监视共享本地探测结果。
+轮询期间不重复探测，进程之间也不共享结果。实现见 `internal/scheduler/slurm_cluster.go`，
+用户可见行为见 [SLURM 集群校验](../reference/cli.md#slurm-cluster-check)。
 
 ## Generator 模式
 

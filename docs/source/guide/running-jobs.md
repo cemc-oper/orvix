@@ -17,6 +17,10 @@ orvix submit myjob.sh                 # 打印作业号
 orvix submit --watch myjob.sh         # 提交并监视到结束
 ```
 
+如果 `submit --watch` 已经打印作业号，随后提示 `monitoring failed`，请保留该次
+`.info.yaml` 和 `.submit.log`。先在提交集群检查已有作业，再单独运行 `orvix watch`。
+直接重试整条提交命令会创建新作业，还可能覆盖已有的提交记录。
+
 ## 自定义产物路径
 
 默认产物写在原脚本旁边，重复提交会覆盖。同一脚本要并发提交多份、或想把产物集中管理时，

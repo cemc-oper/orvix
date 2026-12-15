@@ -12,7 +12,8 @@
 
 ```bash
 orvix version
-command -v sbatch squeue sacct scancel
+command -v sbatch scontrol squeue sacct scancel
+env -u SLURM_CLUSTERS scontrol show config | grep '^ClusterName'
 ```
 
 在作业临时空间创建教程目录：
@@ -103,7 +104,8 @@ hello.sh.info.yaml    作业元数据，status / watch / kill 的输入
 hello.sh.submit.log   提交命令与调度器返回信息
 ```
 
-如果提交失败，先查看 `hello.sh.submit.log`；项目号校验错误也会记录在其中。
+如果提交失败，先查看 `hello.sh.submit.log`。后续操作请留在提交集群。
+若已拿到作业号但提示无法确认集群，保留 `hello.sh.info.yaml`，按[故障排查](../guide/troubleshooting.md#slurm-cluster-recovery)核对。
 
 ## 5. 查询、监视并查看输出
 

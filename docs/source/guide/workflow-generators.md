@@ -52,6 +52,14 @@ cat /tmp/check.submit
 应与 `conformance/golden/<后端>/` 逐字节一致。takflow 与 orvix-hpc-test 都已把这道检查
 纳入各自的测试，见 [jobspec 契约](../reference/jobspec.md)。
 
+## 监控脚本兼容性
+
+`cluster` 是运行期的[提交记录字段](../reference/file-formats.md#slurm-info-cluster)，
+无需向生成的脚本增加 `#ORVIX` 指令。`status --format json` 仍保留五个字段。
+当 `state="UNKNOWN"` 且 `raw_state=""` 时，脚本应保留 stderr，核对查询环境及作业归属。
+使用要求 `raw_state` 非空的 takflow 监控函数时，这一结果会触发解析失败并返回 6。
+升级前请检查部署的脚本对空状态和命令失败的处理，避免将监控失败当成作业失败自动重提。
+
 ## 契约变更时做什么
 
 契约只能在 orvix 仓库修改。流程：

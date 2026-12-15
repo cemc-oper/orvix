@@ -44,11 +44,12 @@ echo "Hello from HPC"
 
 ## .info.yaml
 
-`status` / `watch` / `kill` 通过它确定后端与作业号；文件被删除或移动后，这三个命令即无法工作。
+`status`、`watch` 和 `kill` 从这里读取后端、作业号及可用的集群信息。移动文件后需使用新路径。
 
 ```yaml
 version: v1.2.3
 scheduler: slurm
+cluster: cmb
 job_id: "12345678"
 submitted_at: 2026-05-10T11:27:22.107722252Z
 script_source: /abs/path/script.sh
@@ -73,6 +74,7 @@ directives:
 |---|---|---|
 | `version` | 是 | 提交时使用的 orvix 版本 |
 | `scheduler` | 否 | 实际使用的后端 |
+| `cluster` | 是 | SLURM 提交集群名。空值与字段缺失的含义不同，见下表 |
 | `job_id` | 否 | 调度器返回的作业号（local 后端为进程 PID） |
 | `submitted_at` | 否 | 提交时间，RFC3339（含纳秒与时区） |
 | `script_source` | 否 | 原始脚本绝对路径 |
@@ -82,7 +84,21 @@ directives:
 | `submit_command` | 是 | 实际执行的提交命令；local 后端为 `.submit` 脚本路径本身 |
 | `directives` | 是 | **过滤后生效**的指令列表，用于追溯 |
 
-`directives` 列表项：
+(slurm-info-cluster)=
+### SLURM 集群字段
+
+| 表示方式 | 含义 |
+|---|---|
+| `cluster: cmb` | 已记录提交集群，管理作业时检查当前集群 |
+| `cluster: ""` | 已提交，但无法确认集群。显式的 `cluster:` 和 `cluster: null` 也按未知处理 |
+| 无 `cluster` 键 | 旧版 SLURM 文件沿用按作业号操作的行为。Donau 和 local 不写该键，也不执行集群校验 |
+
+作业号始终独立保存在 `job_id`。集群名的来源见 [调度器映射](scheduler-mapping.md#slurm-submission-cluster)，
+不同校验结果的处理见 [命令参考](cli.md#slurm-cluster-check)。`hostname` 和 `user` 用于排查问题。
+
+### 生效的指令
+
+`directives` 列表中每项有以下字段。
 
 | 字段 | 可省略 | 说明 |
 |---|---|---|
