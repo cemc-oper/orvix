@@ -50,6 +50,9 @@ func stubCommands(t *testing.T, commands map[string]string) func() []string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
+	for _, key := range []string{"SLURM_CLUSTERS", "SBATCH_CLUSTERS", "SQUEUE_FEDERATION", "SQUEUE_SIBLING", "SACCT_FEDERATION"} {
+		t.Setenv(key, "")
+	}
 	log := filepath.Join(dir, "calls.log")
 	t.Setenv("ORVIX_TEST_CALLS", log)
 	for name, body := range commands {

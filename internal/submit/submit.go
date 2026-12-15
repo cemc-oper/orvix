@@ -92,6 +92,13 @@ func Run(opts Options) error {
 	if backend, ok := sched.(scheduler.ClusterSubmitter); ok {
 		cluster = new(string)
 		jobID, submitCmd, *cluster, err = backend.SubmitWithCluster(genScriptPath)
+		if err == nil && *cluster == "" {
+			var probeErr error
+			*cluster, probeErr = backend.LocalSubmissionCluster(generated)
+			if probeErr != nil {
+				fmt.Fprintf(os.Stderr, "Warning: job %s was submitted, but its cluster could not be verified: %v\n", jobID, probeErr)
+			}
+		}
 	} else {
 		jobID, submitCmd, err = sched.Submit(genScriptPath)
 	}

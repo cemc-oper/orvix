@@ -19,17 +19,37 @@ func jobScript(t *testing.T, body string) string {
 }
 
 func TestSubmitSlurmClusterReceipt(t *testing.T) {
-	for _, tc := range []struct{ receipt, cluster string }{
-		{"42;cmb", "cmb"},
-		{"42", ""},
+	for _, tc := range []struct {
+		name, receipt, directive, env, probe, cluster string
+	}{
+		{"receipt", "42;cmb", "", "", "", "cmb"},
+		{"selected by sbatch", "42;cmb", "#SBATCH --clusters=cma,cmb", "SLURM_CLUSTERS", "", "cmb"},
+		{"local", "42", "", "", "echo ClusterName=cma", "cma"},
+		{"probe failure", "42", "", "", "echo denied >&2; exit 1", ""},
+		{"script selected", "42", "#SBATCH -M cmb", "", "", ""},
+		{"sbatch target", "42", "", "SBATCH_CLUSTERS", "", ""},
+		{"slurm target", "42", "", "SLURM_CLUSTERS", "", ""},
 	} {
-		t.Run(tc.receipt, func(t *testing.T) {
-			calls := stubCommands(t, map[string]string{"sbatch": "echo '" + tc.receipt + "'"})
-			script := jobScript(t, "#ORVIX scheduler=slurm\ntrue")
+		t.Run(tc.name, func(t *testing.T) {
+			calls := stubCommands(t, map[string]string{"sbatch": "echo '" + tc.receipt + "'", "scontrol": tc.probe})
+			if tc.env != "" {
+				t.Setenv(tc.env, "cma,cmb")
+			}
+			script := jobScript(t, "#ORVIX scheduler=slurm\n"+tc.directive+"\ntrue")
 			path := filepath.Join(t.TempDir(), "custom.info.yaml")
-			out, _ := runCLI(t, 0, "submit", "--output-info", path, script)
+			out, stderr := runCLI(t, 0, "submit", "--output-info", path, script)
 			assert.Equal(t, "42\n", out)
-			assert.Equal(t, []string{"sbatch --parsable " + script + ".submit"}, calls())
+			if tc.cluster == "" {
+				assert.Contains(t, stderr, "job 42 was submitted")
+				assert.Contains(t, stderr, "cluster could not be verified")
+			} else {
+				assert.Empty(t, stderr)
+			}
+			want := []string{"sbatch --parsable " + script + ".submit"}
+			if tc.probe != "" {
+				want = append(want, "scontrol show config")
+			}
+			assert.Equal(t, want, calls())
 			info, err := jobinfo.Read(path)
 			require.NoError(t, err)
 			assert.Equal(t, "42", info.JobID)

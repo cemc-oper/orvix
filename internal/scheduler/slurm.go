@@ -7,14 +7,20 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cemc-oper/orvix/internal/directive"
 	"github.com/cemc-oper/orvix/internal/log"
 )
 
-// SLURM submits jobs via sbatch / squeue / scancel.
-type SLURM struct{}
+// SLURM is constructed once per command. A local submit followed by --watch
+// can reuse the same configuration probe without caching across commands.
+type SLURM struct {
+	probeOnce sync.Once
+	localName string
+	probeErr  error
+}
 
 func (s *SLURM) Name() string { return "slurm" }
 
@@ -155,16 +161,20 @@ func querySlurmState(name string, args ...string) (string, error) {
 	log.Debugf("[slurm] %s %s", name, strings.Join(args, " "))
 	out, err := exec.Command(name, args...).Output()
 	if err != nil {
-		if exit, ok := err.(*exec.ExitError); ok {
-			if msg := strings.TrimSpace(string(exit.Stderr)); msg != "" {
-				err = fmt.Errorf("%w: %s", err, msg)
-			}
-		}
-		return "", fmt.Errorf("%s: %w", name, err)
+		return "", slurmCommandError(name, err)
 	}
 	state := strings.TrimSpace(string(out))
 	log.Debugf("[slurm] %s state: %q", name, state)
 	return state, nil
+}
+
+func slurmCommandError(name string, err error) error {
+	if exit, ok := err.(*exec.ExitError); ok {
+		if msg := strings.TrimSpace(string(exit.Stderr)); msg != "" {
+			err = fmt.Errorf("%w: %s", err, msg)
+		}
+	}
+	return fmt.Errorf("%s: %w", name, err)
 }
 
 // Kill terminates a SLURM job.

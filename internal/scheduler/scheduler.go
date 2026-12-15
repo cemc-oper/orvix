@@ -37,6 +37,7 @@ type Scheduler interface {
 // An empty cluster means the submission succeeded without naming a cluster.
 type ClusterSubmitter interface {
 	SubmitWithCluster(scriptPath string) (jobID, command, cluster string, err error)
+	LocalSubmissionCluster(script []byte) (string, error)
 }
 
 // For picks the scheduler implementation based on parsed directives.
