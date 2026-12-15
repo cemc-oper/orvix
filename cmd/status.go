@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -39,7 +40,10 @@ func newStatusJSON(info *jobinfo.JobInfo, raw string, normalized scheduler.JobSt
 var statusCmd = &cobra.Command{
 	Use:   "status <info.yaml>",
 	Short: "Query job status from a submit-generated info.yaml",
-	Args:  cobra.ExactArgs(1),
+	Long: `Query a job once. Empty states are displayed as UNKNOWN in text mode.
+For Slurm jobs with cluster metadata, a different local cluster produces
+UNKNOWN and a warning. If the cluster cannot be verified, the command fails.`,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if statusFormat != "text" && statusFormat != "json" {
 			return fmt.Errorf("unknown --format %q (want text or json)", statusFormat)
@@ -68,9 +72,18 @@ var statusCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		st, err := sched.Status(info.JobID)
-		if err != nil {
-			return err
+		var st string
+		if err := scheduler.CheckCluster(sched, info.JobID, info.Cluster); err != nil {
+			var mismatch *scheduler.ClusterMismatchError
+			if !errors.As(err, &mismatch) {
+				return err
+			}
+			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %v. Run orvix status on %q.\n", mismatch, mismatch.Submitted)
+		} else {
+			st, err = sched.Status(info.JobID)
+			if err != nil {
+				return err
+			}
 		}
 		log.Debugf("[status] raw state: %q", st)
 

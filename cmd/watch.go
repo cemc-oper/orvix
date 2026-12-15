@@ -16,7 +16,8 @@ var watchCmd = &cobra.Command{
 	Long: `watch reads a submit-generated info.yaml, queries the scheduler
 repeatedly, and prints the status on every poll. It exits once the job reaches
 a terminal state (e.g. COMPLETED, FAILED, CANCELLED, TIMEOUT) or when the
-status query itself fails.`,
+status query itself fails. If a Slurm cluster is recorded, watch verifies
+it before polling and fails if it cannot confirm a match.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return watch.FromInfoFile(args[0], watchInterval, cmd.OutOrStdout())

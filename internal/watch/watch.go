@@ -16,7 +16,11 @@ import (
 // Run polls the scheduler for job status every interval until the job reaches a
 // terminal state or the status query fails.  Status lines are written to out
 // with an RFC3339 timestamp prefix.
-func Run(sched scheduler.Scheduler, jobID string, interval time.Duration, out io.Writer) error {
+func Run(sched scheduler.Scheduler, info *jobinfo.JobInfo, interval time.Duration, out io.Writer) error {
+	jobID := info.JobID
+	if err := scheduler.CheckCluster(sched, jobID, info.Cluster); err != nil {
+		return fmt.Errorf("cannot start watch: %w", err)
+	}
 	log.Debugf("[watch] start polling job %s every %s", jobID, interval)
 	for {
 		st, err := sched.Status(jobID)
@@ -62,5 +66,5 @@ func FromInfoFile(infoPath string, interval time.Duration, out io.Writer) error 
 		return err
 	}
 
-	return Run(sched, info.JobID, interval, out)
+	return Run(sched, &info, interval, out)
 }

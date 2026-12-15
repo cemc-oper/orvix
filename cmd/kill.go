@@ -17,7 +17,10 @@ var killSignal string
 var killCmd = &cobra.Command{
 	Use:   "kill <info.yaml>",
 	Short: "Kill a running job referenced by a submit-generated info.yaml",
-	Args:  cobra.ExactArgs(1),
+	Long: `Cancel a job using its scheduler and job ID. Slurm cancellation requires
+a matching cluster when recorded. Legacy Slurm files without a cluster field
+allow cancellation with a warning, so check the submission cluster first.`,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		p, err := filepath.Abs(args[0])
 		if err != nil {
@@ -46,6 +49,13 @@ var killCmd = &cobra.Command{
 		sched, err := scheduler.ByName(info.Scheduler)
 		if err != nil {
 			return err
+		}
+		// Check before entering either the explicit signal or staged cancel path.
+		if err := scheduler.CheckCluster(sched, info.JobID, info.Cluster); err != nil {
+			return fmt.Errorf("refusing to cancel: %w", err)
+		}
+		if info.Scheduler == "slurm" && info.Cluster == nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: no cluster in legacy job info. Cancelling job %s without cluster verification.\n", info.JobID)
 		}
 		if err := sched.Kill(info.JobID, sig); err != nil {
 			return err

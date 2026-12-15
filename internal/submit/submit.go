@@ -136,7 +136,11 @@ func Run(opts Options) error {
 
 	if opts.Watch {
 		log.Debugf("[submit] entering watch mode, interval=%s", opts.WatchInterval)
-		return watch.Run(sched, jobID, opts.WatchInterval, opts.Out)
+		err := watch.Run(sched, &info, opts.WatchInterval, opts.Out)
+		if err != nil && cluster != nil {
+			return fmt.Errorf("job %s was submitted, but monitoring failed: %w", jobID, err)
+		}
+		return err
 	}
 	return nil
 }
