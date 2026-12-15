@@ -134,33 +134,34 @@ func (s *SLURM) Submit(scriptPath string) (string, string, error) {
 }
 
 func (s *SLURM) Status(jobID string) (string, error) {
-	log.Debugf("[slurm] squeue -j %s -h -o %%T", jobID)
-	cmd := exec.Command("squeue", "-j", jobID, "-h", "-o", "%T")
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	if err := cmd.Run(); err != nil {
-		return s.sacctState(jobID, fmt.Sprintf("squeue: %v", err))
-	}
-	state := strings.TrimSpace(out.String())
+	state, queueErr := querySlurmState("squeue", "-j", jobID, "-h", "-o", "%T")
 	if state != "" {
-		log.Debugf("[slurm] squeue state: %s", state)
 		return state, nil
 	}
-
-	log.Debug("[slurm] squeue returned empty, falling back to sacct")
-	return s.sacctState(jobID, "squeue: empty state")
+	if queueErr == nil {
+		queueErr = fmt.Errorf("squeue returned empty")
+	}
+	log.Debugf("[slurm] %v, falling back to sacct", queueErr)
+	state, err := querySlurmState("sacct", "-j", jobID, "-n", "-X", "-o", "State")
+	if err != nil {
+		return "", fmt.Errorf("%w; %w", queueErr, err)
+	}
+	return state, nil
 }
 
-func (s *SLURM) sacctState(jobID string, reason string) (string, error) {
-	log.Debugf("[slurm] sacct -j %s -n -X -o State", jobID)
-	sacct := exec.Command("sacct", "-j", jobID, "-n", "-X", "-o", "State")
-	var sout bytes.Buffer
-	sacct.Stdout = &sout
-	if serr := sacct.Run(); serr != nil {
-		return "", fmt.Errorf("%s; sacct: %v", reason, serr)
+func querySlurmState(name string, args ...string) (string, error) {
+	log.Debugf("[slurm] %s %s", name, strings.Join(args, " "))
+	out, err := exec.Command(name, args...).Output()
+	if err != nil {
+		if exit, ok := err.(*exec.ExitError); ok {
+			if msg := strings.TrimSpace(string(exit.Stderr)); msg != "" {
+				err = fmt.Errorf("%w: %s", err, msg)
+			}
+		}
+		return "", fmt.Errorf("%s: %w", name, err)
 	}
-	state := strings.TrimSpace(sout.String())
-	log.Debugf("[slurm] sacct state: %s", state)
+	state := strings.TrimSpace(string(out))
+	log.Debugf("[slurm] %s state: %q", name, state)
 	return state, nil
 }
 

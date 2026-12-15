@@ -91,12 +91,14 @@ func TestStatusSlurmCLI(t *testing.T) {
 		Scheduler: "slurm", JobID: "42", Hostname: "login_b11", User: "operator",
 	}))
 	for _, tc := range []struct {
-		name, queue, accounting, text, state, raw string
+		name, queue, accounting, text, state, raw, diagnostic string
+		terminal                                              bool
 	}{
-		{"in queue", "echo PENDING", "exit 99", "PENDING\n", "PENDING", "PENDING"},
-		{"queue failed and no record", "echo 'invalid job' >&2; exit 1", "exit 0", "\n", "UNKNOWN", ""},
-		{"both empty", "exit 0", "echo '  '", "\n", "UNKNOWN", ""},
-		{"unknown nonempty state", "echo SUSPENDED", "exit 99", "SUSPENDED\n", "UNKNOWN", "SUSPENDED"},
+		{"in queue", "echo PENDING", "exit 99", "PENDING\n", "PENDING", "PENDING", `squeue state: "PENDING"`, false},
+		{"queue failed and no record", "echo 'invalid job' >&2; exit 1", "exit 0", "UNKNOWN\n", "UNKNOWN", "", "exit status 1: invalid job", false},
+		{"both empty", "exit 0", "echo '  '", "UNKNOWN\n", "UNKNOWN", "", "squeue returned empty", false},
+		{"unknown nonempty state", "echo SUSPENDED", "exit 99", "SUSPENDED\n", "UNKNOWN", "SUSPENDED", `squeue state: "SUSPENDED"`, false},
+		{"accounting suffix", "exit 1", "echo CANCELLED+", "CANCELLED+\n", "CANCELLED", "CANCELLED+", `sacct state: "CANCELLED+"`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stubCommands(t, map[string]string{"squeue": tc.queue, "sacct": tc.accounting})
@@ -104,19 +106,54 @@ func TestStatusSlurmCLI(t *testing.T) {
 			assert.Equal(t, tc.text, out)
 			assert.Empty(t, stderr)
 
-			out, stderr = runCLI(t, 0, "status", info, "--debug", "--format", "json")
+			out, stderr = runCLI(t, 0, "status", info, "--debug")
+			assert.Equal(t, tc.text, out)
 			assert.Contains(t, stderr, "[slurm] squeue -j 42 -h -o %T")
-			want, err := json.Marshal(statusJSON{JobID: "42", Scheduler: "slurm", State: tc.state, RawState: tc.raw})
+			assert.Contains(t, stderr, "submit_host=login_b11 submit_user=operator")
+			assert.Contains(t, stderr, "query_host=")
+			assert.Contains(t, stderr, "query_user=")
+			assert.Contains(t, stderr, tc.diagnostic)
+			if tc.raw == "" {
+				assert.Contains(t, stderr, "falling back to sacct")
+				assert.Contains(t, stderr, `sacct state: ""`)
+			}
+
+			out, _ = runCLI(t, 0, "status", info, "--debug", "--format", "json")
+			want, err := json.Marshal(statusJSON{JobID: "42", Scheduler: "slurm", State: tc.state, RawState: tc.raw, Terminal: tc.terminal})
 			require.NoError(t, err)
 			assert.JSONEq(t, string(want), out)
 		})
 	}
 
 	t.Run("query failed", func(t *testing.T) {
-		stubCommands(t, map[string]string{"squeue": "exit 1", "sacct": "exit 2"})
+		stubCommands(t, map[string]string{"squeue": "echo denied >&2; exit 1", "sacct": "echo unavailable >&2; exit 2"})
 		out, stderr := runCLI(t, 1, "status", info)
 		assert.Empty(t, out)
-		assert.Contains(t, stderr, "squeue")
-		assert.Contains(t, stderr, "sacct")
+		assert.Contains(t, stderr, "squeue: exit status 1: denied")
+		assert.Contains(t, stderr, "sacct: exit status 2: unavailable")
+	})
+
+	t.Run("missing squeue", func(t *testing.T) {
+		stubCommands(t, map[string]string{"sacct": "echo COMPLETED"})
+		out, stderr := runCLI(t, 0, "status", info, "--debug")
+		assert.Equal(t, "COMPLETED\n", out)
+		assert.Contains(t, stderr, "executable file not found")
+	})
+}
+
+func TestStatusDonauText(t *testing.T) {
+	info := filepath.Join(t.TempDir(), "job.info.yaml")
+	require.NoError(t, jobinfo.Write(info, jobinfo.JobInfo{Scheduler: "donau", JobID: "42"}))
+	t.Run("no extra detail query for debug", func(t *testing.T) {
+		stubCommands(t, map[string]string{"djob": "echo 'JOB_ID JOB_STATE'; echo '42 FAILED'"})
+		out, stderr := runCLI(t, 0, "status", info, "--debug")
+		assert.Equal(t, "FAILED\n", out)
+		assert.NotContains(t, stderr, "djob -L")
+	})
+	t.Run("query error", func(t *testing.T) {
+		stubCommands(t, map[string]string{"djob": "echo denied >&2; exit 1"})
+		out, stderr := runCLI(t, 1, "status", info)
+		assert.Empty(t, out)
+		assert.Contains(t, stderr, "denied")
 	})
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -58,6 +59,10 @@ var statusCmd = &cobra.Command{
 			return fmt.Errorf("info %s missing job_id", p)
 		}
 		log.Debugf("[status] info: scheduler=%s job_id=%s", info.Scheduler, info.JobID)
+		if debugEnabled {
+			host, user := jobinfo.CurrentHostUser()
+			log.Debugf("[status] submit_host=%s submit_user=%s query_host=%s query_user=%s", info.Hostname, info.User, host, user)
+		}
 
 		sched, err := scheduler.ByName(info.Scheduler)
 		if err != nil {
@@ -67,19 +72,22 @@ var statusCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		log.Debugf("[status] raw state: %s", st)
+		log.Debugf("[status] raw state: %q", st)
 
 		if statusFormat == "json" {
 			state := scheduler.NormalizeJobState(sched, info.JobID, st)
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(newStatusJSON(&info, st, state))
 		}
-		fmt.Fprintln(cmd.OutOrStdout(), st)
-		return nil
+		if strings.TrimSpace(st) == "" {
+			st = string(scheduler.StateUnknown)
+		}
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), st)
+		return err
 	},
 }
 
 func init() {
 	statusCmd.Flags().StringVar(&statusFormat, "format", "text",
-		"output format: text (raw scheduler state, default) or json (adds the normalized state)")
+		"output format: text (raw scheduler state or UNKNOWN if empty) or json (adds the normalized state)")
 	rootCmd.AddCommand(statusCmd)
 }

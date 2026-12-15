@@ -5,6 +5,7 @@ package jobinfo
 import (
 	"fmt"
 	"os"
+	"os/user"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -25,6 +26,15 @@ type JobInfo struct {
 	User            string        `yaml:"user,omitempty"`
 	SubmitCommand   string        `yaml:"submit_command,omitempty"`
 	Directives      []DirectiveKV `yaml:"directives,omitempty"`
+}
+
+// CurrentHostUser returns the local identity for submission records and diagnostics.
+func CurrentHostUser() (hostname, username string) {
+	hostname, _ = os.Hostname()
+	if u, err := user.Current(); err == nil {
+		username = u.Username
+	}
+	return hostname, username
 }
 
 // DirectiveKV is one parsed `#ORVIX key=value` line, recorded for traceability.

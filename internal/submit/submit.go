@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/user"
 	"path/filepath"
 	"time"
 
@@ -95,6 +94,7 @@ func Run(opts Options) error {
 	log.Debugf("[submit] job submitted, id=%s", jobID)
 
 	cwd, _ := os.Getwd()
+	hostname, username := jobinfo.CurrentHostUser()
 	info := jobinfo.JobInfo{
 		Version:         version.Version,
 		Scheduler:       sched.Name(),
@@ -103,8 +103,8 @@ func Run(opts Options) error {
 		ScriptSource:    origPath,
 		ScriptGenerated: genScriptPath,
 		SubmitDir:       cwd,
-		Hostname:        hostnameOrEmpty(),
-		User:            usernameOrEmpty(),
+		Hostname:        hostname,
+		User:            username,
 		SubmitCommand:   submitCmd,
 		Directives:      jobinfo.FromDirectives(directives),
 	}
@@ -185,20 +185,4 @@ func writeSubmitLog(path string, success bool, submitCmd, output string) error {
 	_, _ = fmt.Fprintf(f, "[submit-cmd]\n%s\n\n", submitCmd)
 	_, _ = fmt.Fprintf(f, "[output]\n%s\n", output)
 	return nil
-}
-
-func hostnameOrEmpty() string {
-	h, err := os.Hostname()
-	if err != nil {
-		return ""
-	}
-	return h
-}
-
-func usernameOrEmpty() string {
-	u, err := user.Current()
-	if err != nil {
-		return ""
-	}
-	return u.Username
 }
