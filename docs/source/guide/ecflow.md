@@ -18,7 +18,7 @@ orvix submit 读取 %ECF_JOB%（head/tail 已展开、变量已替换的作业�
   → 生成 %ECF_JOB%.info.yaml（作业元数据 sidecar）
   ▼
 作业在计算节点运行：head.h 的 ecflow_client --init 置为 active，
-  tail.h 的 --complete（或 ERR trap 的 --abort）回报最终状态
+  tail.h 的 --complete（或 ERR、TERM trap 的 --abort）回报最终状态
   ▼
 kill 时：orvix kill 读取 .info.yaml 中的 scheduler、job_id 和可选的 cluster，
   校验通过后向对应调度器发取消（scancel / djob -T）
@@ -48,6 +48,8 @@ edit ECF_KILL_CMD '%ORVIX_BIN% kill %ECF_JOB%.info.yaml'
 - 同步更新提交端和管理端的 orvix。旧版管理端会忽略新增的集群字段。
   已有的旧文件缺少该字段，升级程序后仍需人工确认所属集群。
 - `ECF_HOME` 目录要提前创建，server 不会自动创建。
+  若预处理时报找不到 `head.h`，且错误路径仍包含 `%SUITE_DIR%`，
+  将 `ECF_INCLUDE`、`ECF_FILES` 和 `ECF_HOME` 分别设为实际目录的绝对路径。
 - 作业脚本（`.ecf`）里的 `#ORVIX` 指令同样遵守解析规则：写在开头注释区，
   用 `queue=` 而不是已废弃的 `partition=`。
 - 平台需要 `project` / `application` 时再启用对应行；**空值会在 SLURM 上生成
@@ -64,14 +66,23 @@ orvix 不管 ecFlow 的状态上报，头尾文件仍按 ecFlow 惯例编写。�
    ecflow_client --init="$ECF_RID"
    ```
 
-2. 用 ERR trap 上报失败，并保证脚本能响应 TERM——SLURM 的默认 kill 会先
-   `scancel --full --signal=TERM`，给 trap 留出执行时间（默认 30 秒宽限期）：
+2. 在 `--init` 成功后分别处理 `ERR` 和 `TERM`。SLURM 对运行中作业先执行
+   `scancel --full --signal=TERM`，默认留出 30 秒宽限期。只处理 `ERR` 时，
+   作业可能在收到信号后直接退出，ecFlow 仍停在 `active`。
 
    ```bash
    set -eEuo pipefail
-   trap 'rc=$?; ecflow_client --abort="task failed rc=$rc"; exit "$rc"' ERR
+   report_abort() {
+       local code=$1 reason=$2
+       trap - ERR TERM
+       ecflow_client --abort="$reason rc=$code" || echo "ecFlow abort failed" >&2
+       exit "$code"
+   }
+   trap 'report_abort "$?" "task failed"' ERR
+   trap 'report_abort 143 "received TERM"' TERM
    ```
 
+   已有清理函数的脚本应把上报逻辑合并到现有处理函数中，避免覆盖原有 trap。
    `tail.h` 在正常结束时调用 `ecflow_client --complete`。
 
 清理逻辑特别长的任务，可在 suite 的 kill 命令中调大宽限期，例如
@@ -85,7 +96,7 @@ orvix 不管 ecFlow 的状态上报，头尾文件仍按 ecFlow 惯例编写。�
 task.job1             ecFlow 生成的作业脚本（head/tail 已展开）
 task.job1.submit      orvix 翻译后的脚本：含 #SBATCH/#DSUB 行、无 #ORVIX 行
 task.job1.info.yaml   作业元数据 sidecar
-task.1.out            作业输出（ECF_JOBOUT）
+task.1                作业输出示例，实际文件名以 ECF_JOBOUT 为准
 ```
 
 ## 集成排错
@@ -95,6 +106,7 @@ task.1.out            作业输出（ECF_JOBOUT）
 | 任务 submitted 后不动 | `ORVIX_BIN` 是否在 server 进程 PATH 中；`%ECF_JOB%.submit` 是否生成 |
 | 作业被调度器拒绝 | 队列名是否合法；`.submit.log` 中的错误；是否有空旗标 |
 | `--kill` 后调度器作业仍在 | 核对 `.info.yaml` 的作业号及集群。若 stderr 包含 `refusing to cancel`，校验已阻止取消，在原集群复核作业 |
+| `--kill` 后作业已退出，ecFlow 仍为 `active` | 核对 TERM trap 是否上报了 `--abort`。信号终止的作业在 `sacct` 中可能显示为 `FAILED`，应同时检查队列和 ecFlow 状态 |
 | 任务一直 active 不变 complete | `tail.h` 是否被包含；作业输出里是否有 `ecflow_client` 报错 |
 
 更多通用症状见 [故障排查](troubleshooting.md)。
