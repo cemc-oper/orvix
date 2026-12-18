@@ -236,3 +236,28 @@ func TestIsDirectiveLine(t *testing.T) {
 		assert.Equal(t, c.want, IsDirectiveLine(c.line), "IsDirectiveLine(%q)", c.line)
 	}
 }
+
+func TestParseDirectiveArgumentSyntax(t *testing.T) {
+	for _, tc := range []struct {
+		body, key, value string
+		assigned         bool
+	}{
+		{"exclusive", "exclusive", "", false},
+		{"exclusive=", "exclusive", "", true},
+		{"exclusive=job", "exclusive", "job", true},
+		{"memory", "memory", "", false},
+		{"memory=", "memory", "", true},
+		{`memory=""`, "memory", "", true},
+		{"memory=''", "memory", "", true},
+		{"memory='   '", "memory", "   ", true},
+		{"memory=0", "memory", "0", true},
+		{"requeue=false", "requeue", "false", true},
+		{`output=" a=b c "`, "output", " a=b c ", true},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			got, err := parseDirective(tc.body)
+			require.NoError(t, err)
+			assert.Equal(t, Directive{Key: tc.key, Value: tc.value, HasEquals: tc.assigned}, got)
+		})
+	}
+}

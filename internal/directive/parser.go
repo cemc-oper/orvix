@@ -19,7 +19,8 @@ const Marker = "#ORVIX"
 // Empty ConditionKey means unconditional.
 type Directive struct {
 	Key            string
-	Value          string // empty for bare keys
+	Value          string
+	HasEquals      bool // distinguishes bare flags from empty assignments
 	Line           int
 	ConditionKey   string // e.g. "scheduler"; empty means unconditional
 	ConditionValue string // e.g. "slurm"
@@ -186,12 +187,13 @@ func ParseWithOverride(src []byte, schedulerOverride string) (*Set, error) {
 		for i := range set.Items {
 			if set.Items[i].Key == "scheduler" {
 				set.Items[i].Value = schedulerOverride
+				set.Items[i].HasEquals = true
 				found = true
 				break
 			}
 		}
 		if !found {
-			set.Items = append([]Directive{{Key: "scheduler", Value: schedulerOverride}}, set.Items...)
+			set.Items = append([]Directive{{Key: "scheduler", Value: schedulerOverride, HasEquals: true}}, set.Items...)
 		}
 	}
 
@@ -239,7 +241,7 @@ func parseDirective(body string) (Directive, error) {
 		if len(tokens) > 1 {
 			value = value + " " + strings.Join(tokens[1:], " ")
 		}
-		return Directive{Key: key, Value: value}, nil
+		return Directive{Key: key, Value: value, HasEquals: true}, nil
 	}
 
 	// Bare key: must be the only token.
