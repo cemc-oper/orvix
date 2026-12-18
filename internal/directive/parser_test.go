@@ -305,3 +305,40 @@ func TestOnlyEffectiveArgumentsAreValidated(t *testing.T) {
 	_, err = ParseWithOverride(script, "unknown")
 	require.ErrorContains(t, err, "--scheduler")
 }
+
+func TestEmptyAssignmentsAreAbsent(t *testing.T) {
+	for key, rule := range KnownDirectives {
+		if rule.Empty != "omit" {
+			continue
+		}
+		t.Run(key, func(t *testing.T) {
+			for _, empty := range []string{"", `""`, "''", "'   '", "\"\t\""} {
+				set, err := Parse([]byte("#ORVIX " + key + "=" + empty))
+				require.NoError(t, err)
+				assert.Empty(t, set.Items)
+				assert.False(t, set.Has(key))
+				_, ok := set.GetOK(key)
+				assert.False(t, ok)
+			}
+		})
+	}
+}
+
+func TestEmptyAssignmentsDoNotOverride(t *testing.T) {
+	src := `#ORVIX memory=8G
+#ORVIX [scheduler=slurm] memory=
+#ORVIX exclusive
+#ORVIX exclusive=""
+#ORVIX requeue=false
+#ORVIX requeue=
+`
+	set, err := ParseWithOverride([]byte(src), "slurm")
+	require.NoError(t, err)
+	require.Len(t, set.Items, 4)
+	assert.Equal(t, "8G", set.Get("memory"))
+	assert.True(t, set.Has("exclusive"))
+	assert.Equal(t, "false", set.Get("requeue"))
+	set, err = ParseWithOverride([]byte(src+"#ORVIX [scheduler=slurm] memory=4G"), "slurm")
+	require.NoError(t, err)
+	assert.Equal(t, "4G", set.Get("memory"))
+}

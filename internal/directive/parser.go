@@ -188,6 +188,11 @@ func ParseWithOverride(src []byte, schedulerOverride string) (*Set, error) {
 			log.Debugf("[directive] dropping unknown directive: %s", dir.Key)
 			continue
 		}
+		// Drop placeholders before recording or overriding a value. A bare
+		// flag also has an empty Value but remains an active declaration.
+		if dir.HasEquals && rule.Empty == "omit" && strings.TrimSpace(dir.Value) == "" {
+			continue
+		}
 		if dir.Key != "scheduler" {
 			if err := dir.validate(rule); err != nil {
 				return nil, err

@@ -162,3 +162,9 @@ func TestReadMissing(t *testing.T) {
 	_, err := Read(filepath.Join(t.TempDir(), "nope.yaml"))
 	require.Error(t, err, "expected error for missing file")
 }
+
+func TestFromDirectivesOmitsEmptyAssignmentsButKeepsBareFlag(t *testing.T) {
+	set, err := directive.Parse([]byte("#ORVIX memory=0\n#ORVIX memory=\n#ORVIX exclusive\n#ORVIX project=''"))
+	require.NoError(t, err)
+	assert.Equal(t, []DirectiveKV{{Key: "memory", Value: "0"}, {Key: "exclusive"}}, FromDirectives(set))
+}
