@@ -2,6 +2,7 @@
 package cmd
 
 import (
+	"errors"
 	"github.com/spf13/cobra"
 
 	"github.com/cemc-oper/orvix/internal/log"
@@ -33,4 +34,13 @@ var debugEnabled bool
 
 func setDebug() {
 	log.SetDebug(debugEnabled)
+}
+
+// An explicit empty override must not silently select local execution.
+func validateSchedulerFlag(cmd *cobra.Command, _ []string) error {
+	flag := cmd.Flags().Lookup("scheduler")
+	if flag.Changed && flag.Value.String() == "" {
+		return errors.New("--scheduler cannot be empty")
+	}
+	return nil
 }

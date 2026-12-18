@@ -25,7 +25,8 @@ var submitCmd = &cobra.Command{
 scheduler-specific runnable script next to the original, submits it, and
 writes a YAML sidecar with the job metadata. The job id is printed on
 success.`,
-	Args: cobra.ExactArgs(1),
+	Args:    cobra.ExactArgs(1),
+	PreRunE: validateSchedulerFlag,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return submit.Run(submit.Options{
 			ScriptPath:    args[0],

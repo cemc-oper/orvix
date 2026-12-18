@@ -19,7 +19,8 @@ var generateCmd = &cobra.Command{
 	Long: `Generate reads <script>, parses #ORVIX directives, and generates a
 scheduler-specific runnable script next to the original. Unlike submit, it
 does not execute the submission command or create a job info sidecar.`,
-	Args: cobra.ExactArgs(1),
+	Args:    cobra.ExactArgs(1),
+	PreRunE: validateSchedulerFlag,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		path, err := submit.Generate(submit.GenerateOptions{
 			ScriptPath: args[0],
