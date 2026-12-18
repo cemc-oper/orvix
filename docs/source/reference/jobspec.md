@@ -26,6 +26,31 @@ jobspec 是一份**语言中立的作业运行资源描述契约**：一份 JSON
 19 个键的语义、类型与默认值见 [指令参考](directives.md)；各后端的映射见
 [调度器映射](scheduler-mapping.md)。
 
+## 指令参数与空赋值
+
+JobSpec 2 将参数形式和空赋值策略分开定义。裸键指没有等号的 `#ORVIX key`。
+`key=`、`key=""`、`key=''` 和引号内只有空白的值都属于空赋值。
+在条件匹配后、同名覆盖前忽略空占位，已有的有效值继续生效。字符串 `0` 和布尔值 `false` 都有值。
+
+| 指令 | 裸键 | 空赋值 | 有值 |
+|---|---|---|---|
+| `job-name`、`output`、`error`、`queue`、`account`、`project`、`application` | 报错 | 忽略 | 保留 |
+| `nodes`、`ntasks`、`ntasks-per-node`、`cpus-per-task`、`time`、`memory`、`nodelist`、`job-type` | 报错 | 忽略 | 保留 |
+| `exclusive` | 启用 | 忽略 | 保留参数，如 `exclusive=job` |
+| `requeue` | 报错 | 忽略 | 仅接受 `true`、`false`，忽略大小写和首尾空白 |
+| `dependency` | 报错 | 报错 | 保留依赖表达式 |
+| 生效的 `scheduler` | 报错 | 报错 | 仅接受 `slurm`、`donau`、`local` |
+
+调度器选择先看命令行 `--scheduler`，再看第一条无条件的 `scheduler` 指令。都未指定时使用
+`local`。其余调度器声明不参与选择或覆盖。平台必填项仍由站点和工作流配置约束。
+
+### 从 JobSpec 1 迁移
+
+- 需要独占时请写 `#ORVIX exclusive`。旧版的 `exclusive=` 也会启用独占，新版会忽略这一行。
+- 以前用空值覆盖同名指令的脚本应改用条件指令限定原声明的适用后端。新版不会清除先前的值。
+- 补齐缺少参数的裸键。没有依赖时省略 `dependency` 行，空依赖会报错，以免作业提前运行。
+- 显式选择后端时提供有效名称，避免空值退回本地执行。将非布尔的 `requeue` 值改为 `true` 或 `false`。
+
 ## 版本与 vendor 关系
 
 ```
