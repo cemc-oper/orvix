@@ -308,3 +308,38 @@ func TestSlurmNormalizeState(t *testing.T) {
 		assert.Equal(t, c.want, s.NormalizeState(c.raw), "raw=%q", c.raw)
 	}
 }
+
+func TestSlurmPlaceholderDirectives(t *testing.T) {
+	const placeholders = `#ORVIX job-name=""
+#ORVIX queue=
+#ORVIX output=' '
+#ORVIX error=
+#ORVIX nodes=
+#ORVIX ntasks=
+#ORVIX ntasks-per-node=
+#ORVIX cpus-per-task=
+#ORVIX nodelist=
+#ORVIX memory=
+#ORVIX project=
+#ORVIX account=
+#ORVIX application=
+#ORVIX time=
+#ORVIX requeue=
+#ORVIX exclusive=
+`
+	for _, tc := range []struct {
+		name, values string
+		want         []string
+	}{
+		{"empty", "", nil},
+		{"zero and false", "#ORVIX memory=0\n#ORVIX requeue=false\n#ORVIX exclusive\n",
+			[]string{"#SBATCH --exclusive", "#SBATCH --mem=0", "#SBATCH --no-requeue"}},
+		{"valued exclusive", "#ORVIX exclusive=user\n", []string{"#SBATCH --exclusive=user"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lines, err := (&SLURM{}).PreambleFor(mustParseSlurm(t, tc.values+placeholders))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, lines)
+		})
+	}
+}
