@@ -186,3 +186,18 @@ func TestLocalSubmitMissingOutputDirFails(t *testing.T) {
 	_, _, err = NewLocal(d).Submit(script)
 	assert.Error(t, err)
 }
+
+func TestLocalEmptyAssignmentsPreserveRedirection(t *testing.T) {
+	dir := t.TempDir()
+	out := dir + "/merged.log"
+	placeholders := "#ORVIX output=\n#ORVIX error='  '\n"
+	set, err := directive.Parse([]byte(placeholders))
+	require.NoError(t, err)
+	assert.Equal(t, &Local{}, NewLocal(set))
+
+	set, err = directive.Parse([]byte("#ORVIX output=" + out + "\n" + placeholders))
+	require.NoError(t, err)
+	_, _, err = NewLocal(set).Submit(writeJobScript(t, dir))
+	require.NoError(t, err)
+	awaitFileContent(t, out, "out-line\nerr-line")
+}

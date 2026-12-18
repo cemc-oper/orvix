@@ -499,3 +499,28 @@ func TestDonauNonFailureSkipsDetailedQuery(t *testing.T) {
 	assert.Equal(t, StateCompleted, NormalizeJobState(&Donau{}, "42", "SUCCEEDED"))
 	assert.Empty(t, stub.calls(t))
 }
+
+func TestDonauPartialAndEmptyResources(t *testing.T) {
+	for _, tc := range []struct {
+		name, values string
+		want         []string
+	}{
+		{"all blank", "", nil},
+		{"cpu and project", "#ORVIX cpus-per-task=4\n#ORVIX project=demo\n",
+			[]string{`#DSUB -R "cpu=4"`, `#DSUB -d "demo"`}},
+		{"memory and application", "#ORVIX memory=0\n#ORVIX application=forecast\n",
+			[]string{`#DSUB -R "mem=0"`, `#DSUB -d "forecast"`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set := mustParse(t, tc.values+`#ORVIX cpus-per-task=
+#ORVIX memory=' '
+#ORVIX project=
+#ORVIX application=""
+#ORVIX exclusive=
+`)
+			lines, err := (&Donau{}).PreambleFor(set)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, lines)
+		})
+	}
+}
