@@ -22,8 +22,30 @@ var schemaJSON []byte
 //go:embed VERSION
 var versionRaw string
 
-type schemaDoc struct {
-	Properties map[string]json.RawMessage `json:"properties"`
+// DirectiveRule describes the script syntax of one JobSpec property.
+type DirectiveRule struct {
+	Argument string   `json:"x-orvix-argument"`
+	Empty    string   `json:"x-orvix-empty"`
+	Enum     []string `json:"enum"`
+}
+
+func properties() map[string]DirectiveRule {
+	var doc struct {
+		Properties map[string]DirectiveRule `json:"properties"`
+	}
+	if err := json.Unmarshal(schemaJSON, &doc); err != nil {
+		panic("invalid jobspec.schema.json: " + err.Error())
+	}
+	return doc.Properties
+}
+
+// DirectiveRules maps script keys to their rules in the embedded contract.
+func DirectiveRules() map[string]DirectiveRule {
+	rules := make(map[string]DirectiveRule)
+	for name, rule := range properties() {
+		rules[strings.ReplaceAll(name, "_", "-")] = rule
+	}
+	return rules
 }
 
 // Version returns the contract version (semantic version string).
@@ -33,12 +55,9 @@ func Version() string {
 
 // PropertyKeys returns the schema property names in snake_case (e.g. "job_name").
 func PropertyKeys() []string {
-	var doc schemaDoc
-	if err := json.Unmarshal(schemaJSON, &doc); err != nil {
-		panic("jobspec.schema.json is not valid JSON: " + err.Error())
-	}
-	keys := make([]string, 0, len(doc.Properties))
-	for k := range doc.Properties {
+	props := properties()
+	keys := make([]string, 0, len(props))
+	for k := range props {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)

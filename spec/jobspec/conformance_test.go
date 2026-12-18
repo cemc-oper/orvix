@@ -1,4 +1,4 @@
-package jobspec
+package jobspec_test
 
 import (
 	"flag"

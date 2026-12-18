@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/cemc-oper/orvix/internal/log"
+	"github.com/cemc-oper/orvix/spec/jobspec"
 )
 
 // Marker is the prefix that identifies an orvix directive line.
@@ -24,29 +25,8 @@ type Directive struct {
 	ConditionValue string // e.g. "slurm"
 }
 
-// KnownDirectives is the canonical set of orvix generic directives.
-// Any directive whose key is not in this set is silently discarded during parsing.
-var KnownDirectives = map[string]bool{
-	"scheduler":       true,
-	"job-name":        true,
-	"output":          true,
-	"error":           true,
-	"nodes":           true,
-	"ntasks":          true,
-	"ntasks-per-node": true,
-	"cpus-per-task":   true,
-	"time":            true,
-	"queue":           true,
-	"account":         true,
-	"project":         true,
-	"application":     true,
-	"exclusive":       true,
-	"nodelist":        true,
-	"job-type":        true,
-	"memory":          true,
-	"dependency":      true,
-	"requeue":         true,
-}
+// KnownDirectives holds the argument rules for supported script keys.
+var KnownDirectives = jobspec.DirectiveRules()
 
 // Set is the parsed collection of known directives, indexed by key for quick lookup.
 type Set struct {
@@ -190,7 +170,7 @@ func ParseWithOverride(src []byte, schedulerOverride string) (*Set, error) {
 		if dir.ConditionKey != "" && (dir.ConditionKey != "scheduler" || dir.ConditionValue != sched) {
 			continue // skip conditionally excluded directives
 		}
-		if !KnownDirectives[dir.Key] {
+		if _, known := KnownDirectives[dir.Key]; !known {
 			log.Debugf("[directive] dropping unknown directive: %s", dir.Key)
 			continue // skip unknown directives (no backward-compatible passthrough)
 		}

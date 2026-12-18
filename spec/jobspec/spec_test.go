@@ -1,26 +1,35 @@
-package jobspec
+package jobspec_test
 
 import (
 	"testing"
 
 	"github.com/cemc-oper/orvix/internal/directive"
+	"github.com/cemc-oper/orvix/spec/jobspec"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-// TestKnownDirectivesMatchSchema is the orvix-side contract gate: the parser's
-// KnownDirectives must be exactly the keys declared in the jobspec schema
-// (hyphenated). A contract change that adds/renames/removes a key fails this
-// test until the parser is updated in the same commit.
 func TestKnownDirectivesMatchSchema(t *testing.T) {
-	want := map[string]bool{}
-	for _, k := range DirectiveKeys() {
-		want[k] = true
+	keys := jobspec.DirectiveKeys()
+	require.Len(t, directive.KnownDirectives, len(keys))
+	for _, key := range keys {
+		t.Run(key, func(t *testing.T) {
+			rule, ok := directive.KnownDirectives[key]
+			require.True(t, ok, "missing parser rule")
+			argument, empty := "required", "omit"
+			switch key {
+			case "exclusive":
+				argument = "optional"
+			case "dependency", "scheduler":
+				empty = "error"
+			}
+			assert.Equal(t, argument, rule.Argument, "x-orvix-argument")
+			assert.Equal(t, empty, rule.Empty, "x-orvix-empty")
+		})
 	}
-	assert.Equal(t, want, directive.KnownDirectives,
-		"directive.KnownDirectives drifted from spec/jobspec/jobspec.schema.json; "+
-			"update the schema and the parser together")
+	assert.ElementsMatch(t, []string{"local", "slurm", "donau"}, directive.KnownDirectives["scheduler"].Enum)
 }
 
 func TestVersionIsSet(t *testing.T) {
-	assert.NotEmpty(t, Version())
+	assert.NotEmpty(t, jobspec.Version())
 }
