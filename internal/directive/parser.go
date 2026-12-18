@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/cemc-oper/orvix/internal/log"
@@ -150,54 +151,68 @@ func ParseWithOverride(src []byte, schedulerOverride string) (*Set, error) {
 	}
 	log.Debugf("[directive] parsed %d raw directive line(s)", len(raw))
 
-	// Determine scheduler: override takes precedence.
+	// Resolve the selector once. Later or conditional scheduler declarations
+	// must never change the backend after the conditions have been evaluated.
+	set := &Set{byKey: make(map[string]string)}
 	sched := schedulerOverride
-	if sched == "" {
+	selectorLine := 0
+	if sched != "" {
+		if !slices.Contains(KnownDirectives["scheduler"].Enum, sched) {
+			return nil, fmt.Errorf("--scheduler: unknown scheduler %q", sched)
+		}
+		set.Items = append(set.Items, Directive{Key: "scheduler", Value: sched, HasEquals: true})
+		set.byKey["scheduler"] = sched
+	} else {
+		sched = "local"
 		for _, dir := range raw {
 			if dir.Key == "scheduler" && dir.ConditionKey == "" {
-				sched = dir.Value
+				if err := dir.validate(KnownDirectives["scheduler"]); err != nil {
+					return nil, err
+				}
+				sched, selectorLine = dir.Value, dir.Line
 				break
 			}
 		}
 	}
-	if sched == "" {
-		sched = "local"
-	}
 	log.Debugf("[directive] effective scheduler: %s", sched)
 
-	// Filter by condition and known-directive set, then build the final Set.
-	set := &Set{byKey: make(map[string]string)}
 	for _, dir := range raw {
-		if dir.ConditionKey != "" && (dir.ConditionKey != "scheduler" || dir.ConditionValue != sched) {
-			continue // skip conditionally excluded directives
+		if dir.Key == "scheduler" && dir.Line != selectorLine {
+			continue
 		}
-		if _, known := KnownDirectives[dir.Key]; !known {
+		if dir.ConditionKey != "" && (dir.ConditionKey != "scheduler" || dir.ConditionValue != sched) {
+			continue
+		}
+		rule, known := KnownDirectives[dir.Key]
+		if !known {
 			log.Debugf("[directive] dropping unknown directive: %s", dir.Key)
-			continue // skip unknown directives (no backward-compatible passthrough)
+			continue
+		}
+		if dir.Key != "scheduler" {
+			if err := dir.validate(rule); err != nil {
+				return nil, err
+			}
 		}
 		set.Items = append(set.Items, dir)
 		set.byKey[dir.Key] = dir.Value
 	}
 	log.Debugf("[directive] %d directive(s) after filtering", len(set.Items))
-
-	// Apply scheduler override into the Set so downstream code sees it.
-	if schedulerOverride != "" {
-		set.byKey["scheduler"] = schedulerOverride
-		found := false
-		for i := range set.Items {
-			if set.Items[i].Key == "scheduler" {
-				set.Items[i].Value = schedulerOverride
-				set.Items[i].HasEquals = true
-				found = true
-				break
-			}
-		}
-		if !found {
-			set.Items = append([]Directive{{Key: "scheduler", Value: schedulerOverride, HasEquals: true}}, set.Items...)
-		}
-	}
-
 	return set, nil
+}
+
+func (d Directive) validate(rule jobspec.DirectiveRule) error {
+	value := strings.TrimSpace(d.Value)
+	switch {
+	case !d.HasEquals && rule.Argument == "required":
+		return fmt.Errorf("line %d: %s requires a value (use %s=value)", d.Line, d.Key, d.Key)
+	case value == "" && rule.Empty == "error":
+		return fmt.Errorf("line %d: %s cannot be empty", d.Line, d.Key)
+	case d.Key == "requeue" && value != "" && !strings.EqualFold(value, "true") && !strings.EqualFold(value, "false"):
+		return fmt.Errorf("line %d: %s must be true or false", d.Line, d.Key)
+	case len(rule.Enum) != 0 && !slices.Contains(rule.Enum, d.Value):
+		return fmt.Errorf("line %d: %s must be one of %s", d.Line, d.Key, strings.Join(rule.Enum, ", "))
+	}
+	return nil
 }
 
 // splitCondition checks if a directive body starts with `[key=value]`.

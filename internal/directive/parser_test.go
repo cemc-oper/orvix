@@ -261,3 +261,47 @@ func TestParseDirectiveArgumentSyntax(t *testing.T) {
 		})
 	}
 }
+
+func TestInvalidArguments(t *testing.T) {
+	for _, tc := range []struct{ body, key, reason string }{
+		{"memory", "memory", "requires a value"},
+		{"requeue", "requeue", "requires a value"},
+		{"requeue=yes", "requeue", "true or false"},
+		{"requeue=0", "requeue", "true or false"},
+		{"dependency=", "dependency", "empty"},
+		{"dependency='   '", "dependency", "empty"},
+		{"scheduler", "scheduler", "requires a value"},
+		{"scheduler=", "scheduler", "empty"},
+		{"scheduler=unknown", "scheduler", "slurm"},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			_, err := Parse([]byte("#!/bin/bash\n#ORVIX " + tc.body + "\ntrue\n"))
+			require.ErrorContains(t, err, "line 2: "+tc.key)
+			require.ErrorContains(t, err, tc.reason)
+		})
+	}
+}
+
+func TestOnlyEffectiveArgumentsAreValidated(t *testing.T) {
+	script := []byte(`#ORVIX scheduler=slurm
+#ORVIX scheduler=donau
+#ORVIX [scheduler=slurm] scheduler=local
+#ORVIX [scheduler=donau] dependency=
+#ORVIX unknown
+#ORVIX requeue=" FALSE "
+`)
+	set, err := Parse(script)
+	require.NoError(t, err)
+	assert.Equal(t, "slurm", set.Scheduler())
+	assert.Equal(t, " FALSE ", set.Get("requeue"))
+	assert.Len(t, set.Items, 2)
+	_, err = ParseWithOverride(script, "donau")
+	require.ErrorContains(t, err, "line 4: dependency")
+	set, err = ParseWithOverride([]byte("#ORVIX scheduler=\n#ORVIX scheduler=local\n"), "slurm")
+	require.NoError(t, err)
+	assert.Equal(t, "slurm", set.Scheduler())
+	require.Len(t, set.Items, 1)
+	assert.Equal(t, "slurm", set.Items[0].Value)
+	_, err = ParseWithOverride(script, "unknown")
+	require.ErrorContains(t, err, "--scheduler")
+}
