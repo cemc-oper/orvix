@@ -31,7 +31,7 @@ cat /tmp/check.submit
 | 现象 | 原因 | 处置 |
 |---|---|---|
 | `sbatch failed: ...` | 队列/账户/项目号不被集群接受，或资源超限制 | 看 `.submit.log` 的 `[output]`；核对 `queue`/`project`/`application` |
-| `.submit` 里有 `--wckey=`、`--comment=` 空旗标 | 写了 `#ORVIX project=` 这类空值指令 | 删除整行，或用条件指令限定后端 |
+| `.submit` 里有 `--wckey=`、`--comment=` 空旗标 | 旧版 orvix 翻译了空赋值 | 确认实际提交端版本，升级到支持 JobSpec 2 的版本或省略空行 |
 | `unknown scheduler "xxx"` | `scheduler=` 拼写错误 | 只支持 `slurm` / `donau` / `local` |
 | 提交失败但 `.submit` 已存在 | 正常顺序：先写脚本再提交 | 直接用该脚本排查，无需重新生成 |
 | 没有 `.submit.log` | 用了 `--no-log`，或处于 `--dry-run` | 去掉 `--no-log` 重试 |

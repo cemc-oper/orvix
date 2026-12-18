@@ -37,7 +37,7 @@
 | `requeue=false` | `#SBATCH --no-requeue` | 仅显式 `false`（大小写不敏感）时生成；`true` 或未设置时不生成 |
 | `job-type` | 无对应指令 | 忽略 |
 
-**空值会生成空旗标**：`#ORVIX project=` 产出 `#SBATCH --wckey=`。不需要的键请整行删除。
+`#ORVIX memory=` 会在解析时省略。`#ORVIX memory=0` 会生成 `#SBATCH --mem=0`。
 
 (slurm-submission-cluster)=
 ### 提交集群
@@ -68,7 +68,7 @@
 
 ## Donau
 
-翻译结果为 `#DSUB` 行。**空值一律跳过**，不产生空旗标（与 SLURM 相反）。
+翻译结果为 `#DSUB` 行。组合参数只包含有效字段，两部分均缺失时省略整行。
 
 | orvix 指令 | 输出 | 值处理 |
 |---|---|---|

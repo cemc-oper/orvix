@@ -31,8 +31,8 @@ type Generator func(d *directive.Set) (string, bool)   // 未命中返回 ("", f
 - Donau：合并类指令（`cpus-per-task` + `memory` → 一条 `-R`，
   `project` + `application` → 一条 `-d`）、时间格式转换。
 
-需要显式决定并记录：**每个键在新后端是映射还是忽略**；
-空值是跳过还是生成空旗标（现有两后端行为相反，选哪种都可以，但必须在文档写清楚）。
+记录每个键在新后端的映射和忽略规则。解析器已经按 JobSpec 处理空赋值，
+后端仍需支持合法的裸键。将新后端名加入契约中的 `scheduler.enum` 并更新一致性测试。
 
 ## 3. 注册后端
 

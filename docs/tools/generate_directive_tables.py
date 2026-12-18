@@ -55,7 +55,7 @@ def type_and_default(prop: dict) -> str:
     if isinstance(raw_type, list):
         # e.g. exclusive: ["string", "boolean"] — a bare flag or a valued key.
         types = set(raw_type)
-        if types == {"string", "boolean"}:
+        if prop["x-orvix-argument"] == "optional":
             text = "裸键或带值"
         else:
             text = " / ".join(SCHEMA_TYPES.get(t, t) for t in sorted(types))
@@ -111,13 +111,14 @@ def render(schema: dict, data: dict) -> str:
     lines = [HEADER.rstrip(), ""]
     for group in data["groups"]:
         lines += [f"## {group['title']}", "",
-                  "| 指令 | 类型/默认 | 说明 | 示例 |",
-                  "|---|---|---|---|"]
+                  "| 指令 | 类型/默认 | 空赋值 | 说明 | 示例 |",
+                  "|---|---|---|---|---|"]
         for key in group["keys"]:
             prop = schema["properties"][key.replace("-", "_")]
             entry = data["directives"][key]
+            empty = {"omit": "忽略", "error": "报错"}[prop["x-orvix-empty"]]
             lines.append(
-                f"| `{key}` | {type_and_default(prop)} | "
+                f"| `{key}` | {type_and_default(prop)} | {empty} | "
                 f"{entry['description']} | `{entry['example']}` |"
             )
         lines.append("")

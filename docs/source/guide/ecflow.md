@@ -52,8 +52,9 @@ edit ECF_KILL_CMD '%ORVIX_BIN% kill %ECF_JOB%.info.yaml'
   将 `ECF_INCLUDE`、`ECF_FILES` 和 `ECF_HOME` 分别设为实际目录的绝对路径。
 - 作业脚本（`.ecf`）里的 `#ORVIX` 指令同样遵守解析规则：写在开头注释区，
   用 `queue=` 而不是已废弃的 `partition=`。
-- 平台需要 `project` / `application` 时再启用对应行；**空值会在 SLURM 上生成
-  `#SBATCH --wckey=` 这样的空旗标**，可能直接导致提交被拒。
+- 部署支持 JobSpec 2 的 orvix 后，可在模板中使用 `#ORVIX memory=%MEMORY:%`。
+  ecFlow 未找到变量时生成 `memory=`，orvix 将其忽略。设置 `MEMORY=0` 会保留零值。
+  旧版 Slurm 后端会输出空的 `--mem=`，需先升级提交端。平台必填项仍需提供有效值。
 
 ## 作业头尾（head.h / tail.h）的要求
 

@@ -77,7 +77,7 @@ diff 随同一 commit 评审。
 
 消费方另设验收门：
 
-- **takflow** 断言自己的渲染器能复现 vendor 的向量，且 pin 版本的 `orvix generate`
+- **takflow** 用渲染器复现资源模型可表达的向量，直接读取含运行期空占位的向量。固定版本的 `orvix generate`
   输出与 vendor 的 golden 一致。
 - **orvix-hpc-test** 为每个向量自动合成 `conf_*` 用例，在真实环境（含无调度器的
   local 平台）对真实 orvix 二进制做 golden diff。

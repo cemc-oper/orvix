@@ -18,8 +18,8 @@ orvix 是工作流栈里的**提交层**：takflow 及其上层应用（mcv-work
 ## 输出指令时遵守的规则
 
 - **键名**：契约字段用 snake_case，指令用连字符（`job_name` → `job-name`）。
-- **只输出有值的键**：未设置的键不要写成 `key=`——SLURM 会把空值翻成 `--wckey=`
-  这样的空旗标，可能被集群拒绝。
+- 已知缺失的参数可以省略。运行时才确定的参数可按 [JobSpec 规则](../reference/jobspec.md)
+  使用空占位，如 `memory=`。当 `x-orvix-empty` 为 `error` 时，生成器应提供有效值或省略声明。
 - **位置**：指令必须在脚本开头注释区，第一条可执行语句之前。
 - **引号**：值含空白时用双引号或单引号包裹。
 - **布尔**：`exclusive` 为真时输出裸键 `#ORVIX exclusive`，为假时整行不输出；
@@ -65,7 +65,7 @@ cat /tmp/check.submit
 契约只能在 orvix 仓库修改。流程：
 
 1. orvix 侧按清单完成变更（schema、解析器、后端、golden、文档）；
-2. 生成器仓库升 pin 同步只读副本，并检查是否需要把新键接入自己的配置模型；
+2. 生成器仓库升 pin 同步只读副本，并检查配置模型与脚本语法的差异；
 3. 跑消费方的 golden / 一致性测试确认两端一致。
 
 orvix 侧的完整清单见 [新增一个指令](../develop/adding-directive.md)。

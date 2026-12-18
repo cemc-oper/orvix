@@ -107,7 +107,7 @@ type Generator func(d *directive.Set) (string, bool)
 
 - 解析在第一个非空、非注释行处停止；行首空白允许；`#ORVIX` 后必须跟空白或行尾。
 - 条件指令 `#ORVIX [scheduler=<name>] key=value` 在解析期按最终后端过滤，
-  同键后出现者覆盖先出现者。
+  先忽略可省略的空赋值，再用后出现的有效资源指令覆盖先前的值。
 - 未知键静默丢弃，不做透传；`KnownDirectives` 由 `spec/jobspec` 的 schema 派生校验
   （`spec_test.go`），不会与契约漂移（见 [jobspec 契约](../reference/jobspec.md)）。
 

@@ -27,7 +27,7 @@ echo "running"
 - 标记必须是大写 `#ORVIX`，`#` 后不能有空格；`# ORVIX`、`#orvix` 都会被忽略。
 - 允许缩进，但**必须在第一条非注释、非空行之前**；写在 `echo` 之后的指令不生效。
 - 含空格的值建议加引号：`#ORVIX job-name="my demo job"`。
-- 布尔标志写成裸键：`#ORVIX exclusive`。
+- 独占标志可写成裸键 `#ORVIX exclusive`。布尔指令 `requeue` 需要显式提供 `true` 或 `false`。
 - 指令**不做变量展开**：`#ORVIX output=$HOME/job.out` 里的 `$HOME` 会原样传给调度器。
   需要按环境变化时，在生成脚本的外层（工作流生成器、ecFlow 的 `%VAR%` 预处理）展开，
   或直接使用相对路径。
@@ -97,7 +97,8 @@ Donau 上内存与 CPU 会合并成一条 `-R "cpu=...;mem=..."`，写法相同�
 |---|---|---|
 | `#ORVIX partition=normal` | 旧键名，静默丢弃，不生成 `--partition` | 用 `queue=normal` |
 | 指令写在 `echo` / `set -e` 之后 | 不生效，且该行会从 `.submit` 中被删掉 | 全部放在开头注释区 |
-| `#ORVIX project=`（空值） | SLURM 生成空的 `--wckey=`，可能被集群拒绝 | 不需要就整行删除，或用条件指令限定后端 |
+| `#ORVIX exclusive=` | 忽略空占位 | 申请独占时写 `#ORVIX exclusive` |
+| `#ORVIX dependency=` | 缺少依赖表达式，解析报错 | 提供依赖表达式，无依赖时省略整行 |
 | `#ORVIX output=$HOME/x.out` | 变量不展开，路径字面化 | 用相对路径，或在外层展开 |
 | `#ORVIX nodes 2`（缺少 `=`） | 解析报错，提交失败 | `nodes=2` |
 | 期望未知键被透传给调度器 | 未知键一律丢弃 | 只用契约内的 19 个键 |

@@ -11,13 +11,12 @@
 - `spec/jobspec/jobspec.schema.json`：新增 snake_case 字段（如 `new_key`），
   写明类型与说明；
 - 按契约版本规则（语义化版本：新增可选键为 MINOR）更新 `spec/jobspec/VERSION`；
-- `spec/jobspec/spec_test.go` 会随即变红（解析器词汇表与新 schema 不一致），
-  这正是契约门的提示。
+- 在 `spec/jobspec/spec_test.go` 中核对新键的参数规则。
 
 ### 2. 解析器（本仓库）
 
-- `internal/directive/parser.go`：在 `KnownDirectives` 中加入连字符形式的键
-  （如 `new-key`）；
+- 在 schema 中声明 `x-orvix-argument`（`required` 或 `optional`）和
+  `x-orvix-empty`（`omit` 或 `error`）。`KnownDirectives` 从嵌入的 schema 加载连字符形式的键。
 - `internal/directive/parser_test.go`：补充解析测试（带值 / 裸键 / 条件形式，
   视键的语义而定）。
 

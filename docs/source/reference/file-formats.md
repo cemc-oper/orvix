@@ -106,7 +106,7 @@ directives:
 | `value` | 是 | 指令值；裸键时省略 |
 | `condition` | 是 | 条件表达式，如 `scheduler=donau`；无条件指令省略 |
 
-未知键与条件不匹配的指令不会出现在该列表中。
+未知键、条件不匹配的指令和被忽略的空赋值不会出现在该列表中。裸键 `exclusive` 仍会记录。
 
 ## .submit.log
 
