@@ -146,6 +146,12 @@ SLURM 的 `squeue` 失败或返回空白时会改查 `sacct`。若 `sacct` 成�
 空状态显示 `UNKNOWN`。`orvix status --format json` 同时给出 `state` 和 `raw_state`，
 可区分“调度器未返回状态”和“返回了无法识别的状态”。`orvix watch` 输出归一化状态。
 
+JSON 的 [started 字段](cli.md#orvix-status)独立表达同一次提交的启动历史。
+Slurm 按需调用 `scontrol show job` 区分首次排队与重排，并使用 `sacct -D` 保留多次分配与
+batch 步记录。通过集群、用户、工作目录和首次提交时间关联记账，允许 Slurm 秒级时间相对于
+提交记录提前最多 2 秒或滞后最多 30 秒。疑似未启动的取消需间隔半秒复核记账并确认已离队。
+此补充查询有 5 秒总时限。Donau 和 local 暂时返回 `null`。
+
 ## 相关页面
 
 - [指令参考](directives.md) — 19 个指令键的语义与后端支持矩阵

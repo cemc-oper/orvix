@@ -57,7 +57,7 @@ func TestSlurmClusterGuard(t *testing.T) {
 					if wantExit == 0 {
 						assert.Contains(t, stderr, `Run orvix status on "cmb"`)
 						if op.name == "json" {
-							assert.JSONEq(t, `{"job_id":"42","scheduler":"slurm","state":"UNKNOWN","raw_state":"","terminal":false}`, out)
+							assert.JSONEq(t, `{"job_id":"42","scheduler":"slurm","state":"UNKNOWN","raw_state":"","terminal":false,"started":null}`, out)
 						} else {
 							assert.Equal(t, "UNKNOWN\n", out)
 						}

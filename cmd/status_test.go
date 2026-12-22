@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,6 +45,8 @@ func TestStatusJSONEncoding(t *testing.T) {
 	assert.Equal(t, "CANCELLED", decoded["state"])
 	assert.Equal(t, "CANCELLED by 30255", decoded["raw_state"])
 	assert.Equal(t, true, decoded["terminal"])
+	assert.Contains(t, decoded, "started")
+	assert.Nil(t, decoded["started"])
 }
 
 // TestStatusCmdJSONLocal runs the real command against the local backend
@@ -72,6 +76,8 @@ func TestStatusCmdJSONLocal(t *testing.T) {
 	assert.Equal(t, "RUNNING", decoded["state"])
 	assert.Equal(t, "RUNNING", decoded["raw_state"])
 	assert.Equal(t, false, decoded["terminal"])
+	assert.Contains(t, decoded, "started")
+	assert.Nil(t, decoded["started"])
 }
 
 func TestStatusCmdRejectsUnknownFormat(t *testing.T) {
@@ -156,4 +162,54 @@ func TestStatusDonauText(t *testing.T) {
 		assert.Empty(t, out)
 		assert.Contains(t, stderr, "denied")
 	})
+}
+
+func TestSlurmStartJSON(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "test.info.yaml")
+	cluster := "site"
+	info := jobinfo.JobInfo{
+		Scheduler: "slurm", Cluster: &cluster, JobID: "42", User: "alice", SubmitDir: "/work space",
+		ScriptGenerated: "/work space/hello.submit",
+		SubmittedAt:     time.Date(2026, 12, 21, 7, 48, 1, 0, time.UTC),
+	}
+	require.NoError(t, jobinfo.Write(path, info))
+	const pending = "JobId=42 UserId=alice(1) JobState=PENDING Restarts=0 RunTime=00:00:00 NodeList=(null) SubmitTime=2026-12-21T07:48:01 Command=/work space/hello.submit WorkDir=/work space"
+	const row = "42|site|alice|/work space|2026-12-21T07:48:01|CANCELLED by 1|2026-12-21T07:48:02|2026-12-21T07:48:02|0|0|None assigned"
+	for _, tc := range []struct {
+		name, queue, record, history string
+		want                         any
+	}{
+		{"running", "RUNNING", "", "", true},
+		{"pending", "PENDING", pending, "", false},
+		{"configuring", "CONFIGURING", strings.Replace(pending, "PENDING", "CONFIGURING", 1), "", nil},
+		{"wrong submitter", "PENDING", strings.Replace(pending, "alice", "bob", 1), "", nil},
+		{"reused id", "PENDING", strings.Replace(pending, "07:48", "07:58", 1), "", nil},
+		{"different file", "PENDING", strings.Replace(pending, "hello", "other", 1), "", nil},
+		{"requeued without accounting", "PENDING", strings.Replace(pending, "Restarts=0", "Restarts=1", 1), "", nil},
+		{"queue cancel", "", "", row, false},
+		{"no detail", "", "", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := stubCommands(t, map[string]string{
+				"scontrol": "if [[ $2 = config ]]; then echo 'ClusterName = site'; else echo '" + tc.record + "'; fi",
+				"squeue":   "echo '" + tc.queue + "'",
+				"sacct":    "if [[ $1 = -D ]]; then echo '" + tc.history + "'; else echo CANCELLED+; fi",
+			})
+			out, _ := runCLI(t, 0, "status", "--format", "json", path)
+			var obj map[string]any
+			require.NoError(t, json.Unmarshal([]byte(out), &obj))
+			assert.Contains(t, obj, "started")
+			assert.Equal(t, tc.want, obj["started"])
+			if tc.queue == "RUNNING" {
+				assert.Len(t, calls(), 2)
+			}
+			before := len(calls())
+			runCLI(t, 0, "status", path)
+			for _, c := range calls()[before:] {
+				assert.NotContains(t, c, "scontrol show job")
+				assert.NotContains(t, c, "sacct -D")
+			}
+		})
+	}
 }

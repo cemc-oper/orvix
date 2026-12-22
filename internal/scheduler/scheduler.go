@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/cemc-oper/orvix/internal/directive"
+	"github.com/cemc-oper/orvix/internal/jobinfo"
 )
 
 // Generator generates a single scheduler directive line from an orvix directive set.
@@ -31,6 +32,12 @@ type Scheduler interface {
 	// NormalizeState converts a scheduler-specific raw state string to a
 	// scheduler-agnostic JobState.
 	NormalizeState(raw string) JobState
+}
+
+// StartReporter optionally identifies whether this submission has ever run,
+// including previous attempts across a requeue. Unknown is encoded as JSON null.
+type StartReporter interface {
+	Started(info jobinfo.JobInfo, state JobState) *bool
 }
 
 // ClusterSubmitter preserves a cluster name returned alongside the job ID.

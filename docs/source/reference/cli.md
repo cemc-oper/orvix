@@ -99,10 +99,11 @@ orvix status [--format text|json] <info.yaml>
 | `state` | 归一化状态，见 [调度器映射](scheduler-mapping.md) |
 | `raw_state` | 调度器原始状态字符串，未取得状态时保留空字符串 |
 | `terminal` | 是否为终止状态 |
+| `started` | 本次提交是否曾启动执行，跨同一次提交的重排记录。布尔值或 `null` |
 
 ```bash
 $ orvix status --format json myjob.sh.info.yaml
-{"job_id":"12345","scheduler":"slurm","state":"COMPLETED","raw_state":"COMPLETED","terminal":true}
+{"job_id":"12345","scheduler":"slurm","state":"COMPLETED","raw_state":"COMPLETED","terminal":true,"started":true}
 ```
 
 SLURM 回退到 `sacct` 后，如果命令成功但没有状态，文本和 JSON 分别如下。
@@ -111,12 +112,22 @@ SLURM 回退到 `sacct` 后，如果命令成功但没有状态，文本和 JSON
 $ orvix status myjob.sh.info.yaml
 UNKNOWN
 $ orvix status --format json myjob.sh.info.yaml
-{"job_id":"12345","scheduler":"slurm","state":"UNKNOWN","raw_state":"","terminal":false}
+{"job_id":"12345","scheduler":"slurm","state":"UNKNOWN","raw_state":"","terminal":false,"started":null}
 ```
 
 成功返回状态（包括 `UNKNOWN`）时退出码为 0。**退出码不能说明作业是否成功。**
 info 文件缺失、缺 `job_id`、后端未知、`--format` 非法或状态查询失败时退出码为 1，
 错误写入 stderr。使用 `--debug` 不改变 stdout 的格式。
+
+**区分排队取消与运行后取消**　两种作业的 `state` 都可能是 `CANCELLED`。
+只有 `terminal == true`、`state == "CANCELLED"` 且 `started == false` 才表示确认从未启动的取消。
+旧版本缺少 `started` 时应与 `null` 一样按未知处理。不要对缺失值使用默认值 `false`。
+
+Slurm 的 JSON 查询按需读取调度器的控制器信息和记账。正在运行或有可关联的 batch 执行记录时为
+`true`。只有核实首次排队，或离队后两次一致的取消记账显示未分配节点、耗时零、无作业步和重排时，
+才返回 `false`。时间戳相同的作业也可能启动过。重排后已执行过的作业再次排队仍可返回 `true`。
+未能核实的旧提交、缺失或冲突的记录、补充查询失败，以及当前的 Donau 和 local 后端返回 `null`。
+补充查询只影响 `started`，不改变主查询的退出码。Orvix 不保存运行历史，也不回写提交记录。
 
 ## orvix watch
 

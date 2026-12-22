@@ -25,6 +25,7 @@ type statusJSON struct {
 	State     string `json:"state"`
 	RawState  string `json:"raw_state"`
 	Terminal  bool   `json:"terminal"`
+	Started   *bool  `json:"started"` // nil means the submission history is inconclusive.
 }
 
 func newStatusJSON(info *jobinfo.JobInfo, raw string, normalized scheduler.JobState) statusJSON {
@@ -89,7 +90,11 @@ UNKNOWN and a warning. If the cluster cannot be verified, the command fails.`,
 
 		if statusFormat == "json" {
 			state := scheduler.NormalizeJobState(sched, info.JobID, st)
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(newStatusJSON(&info, st, state))
+			out := newStatusJSON(&info, st, state)
+			if backend, ok := sched.(scheduler.StartReporter); ok && state != scheduler.StateUnknown {
+				out.Started = backend.Started(info, state)
+			}
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
 		}
 		if strings.TrimSpace(st) == "" {
 			st = string(scheduler.StateUnknown)
@@ -101,6 +106,6 @@ UNKNOWN and a warning. If the cluster cannot be verified, the command fails.`,
 
 func init() {
 	statusCmd.Flags().StringVar(&statusFormat, "format", "text",
-		"output format: text (raw scheduler state or UNKNOWN if empty) or json (adds the normalized state)")
+		"output format: text (raw scheduler state or UNKNOWN if empty) or json (includes normalized state and nullable started)")
 	rootCmd.AddCommand(statusCmd)
 }

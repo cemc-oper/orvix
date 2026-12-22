@@ -131,7 +131,7 @@ $ orvix watch hello.sh.info.yaml
 
 ```bash
 $ orvix status --format json hello.sh.info.yaml
-{"job_id":"12345678","scheduler":"slurm","state":"COMPLETED","raw_state":"COMPLETED","terminal":true}
+{"job_id":"12345678","scheduler":"slurm","state":"COMPLETED","raw_state":"COMPLETED","terminal":true,"started":true}
 $ cat "hello.${job_id}.out"
 Job ID: 12345678
 Node:   <计算节点名>

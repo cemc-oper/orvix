@@ -18,6 +18,10 @@ orvix status --format json myjob.sh.info.yaml    # 原始 + 归一化状态
 并单独处理命令执行失败。自动化调用建议使用 [JSON 输出](../reference/cli.md#orvix-status)，
 允许 `raw_state` 为空，结合 `state` 和 `terminal` 判断能否结束监视。
 
+两次取消都可能显示 `CANCELLED`，但启动历史不同。JSON 中的 `started` 为 `true` 时，
+本次提交曾经运行过，包括此前运行后又被重排的情况。只有明确返回 `false` 才能确认从未启动。
+出现 `null` 时证据不足，应保留记录稍后复核。不要根据时长为零推断作业从未执行。
+
 - SLURM 先查 `squeue`，查不到或报错时再查 `sacct`，以便取得已离开队列的作业状态。
 - **local 只有两种状态**：`RUNNING` 与 `FINISHED`，归一化后分别是 `RUNNING` 与
   `COMPLETED`，无法反映脚本是否成功。
