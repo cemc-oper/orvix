@@ -37,6 +37,7 @@ func TestSlurmClusterGuard(t *testing.T) {
 			}{
 				{"text", []string{"status", path}},
 				{"json", []string{"status", "--format", "json", path}},
+				{"tsv", []string{"status", "--format", "tsv", path}},
 				{"watch", []string{"watch", path}},
 				{"cancel", []string{"kill", path}},
 				{"signal", []string{"kill", "-s", "TERM", path}},
@@ -58,6 +59,8 @@ func TestSlurmClusterGuard(t *testing.T) {
 						assert.Contains(t, stderr, `Run orvix status on "cmb"`)
 						if op.name == "json" {
 							assert.JSONEq(t, `{"job_id":"42","scheduler":"slurm","state":"UNKNOWN","raw_state":"","terminal":false,"started":null}`, out)
+						} else if op.name == "tsv" {
+							assert.Equal(t, "42\tslurm\tUNKNOWN\tfalse\tnull\n", out)
 						} else {
 							assert.Equal(t, "UNKNOWN\n", out)
 						}

@@ -81,14 +81,14 @@ Donau 和 local 的命令不依赖 SLURM。
 ## orvix status
 
 ```bash
-orvix status [--format text|json] <info.yaml>
+orvix status [--format text|json|tsv] <info.yaml>
 ```
 
 查询一次作业状态。输入是 `submit` 生成的 `.info.yaml`，orvix 从中读取后端名与作业号。
 
 | 选项 | 默认 | 说明 |
 |---|---|---|
-| `--format=text\|json` | `text` | `text` 打印原始状态，空状态显示 `UNKNOWN`。`json` 输出机器可读对象 |
+| `--format=text\|json\|tsv` | `text` | `text` 打印原始状态，空状态显示 `UNKNOWN`。`json` 输出机器可读对象，`tsv` 输出一行制表符分隔的字段 |
 
 `--format json` 的字段：
 
@@ -123,11 +123,20 @@ info 文件缺失、缺 `job_id`、后端未知、`--format` 非法或状态查�
 只有 `terminal == true`、`state == "CANCELLED"` 且 `started == false` 才表示确认从未启动的取消。
 旧版本缺少 `started` 时应与 `null` 一样按未知处理。不要对缺失值使用默认值 `false`。
 
-Slurm 的 JSON 查询按需读取调度器的控制器信息和记账。正在运行或有可关联的 batch 执行记录时为
+Slurm 的 JSON 和 TSV 查询按需读取调度器的控制器信息和记账。正在运行或有可关联的 batch 执行记录时为
 `true`。只有核实首次排队，或离队后两次一致的取消记账显示未分配节点、耗时零、无作业步和重排时，
 才返回 `false`。时间戳相同的作业也可能启动过。重排后已执行过的作业再次排队仍可返回 `true`。
 未能核实的旧提交、缺失或冲突的记录、补充查询失败，以及当前的 Donau 和 local 后端返回 `null`。
 补充查询只影响 `started`，不改变主查询的退出码。Orvix 不保存运行历史，也不回写提交记录。
+
+**Bash 读取 TSV**　`--format tsv` 固定输出一行，无表头，依次为 `job_id`、`scheduler`、
+`state`、`terminal`、`started`。末列取值为 `true`、`false` 或字面量 `null`。
+需要含调度器原文的 `raw_state` 时使用 JSON。
+
+```bash
+row=$(orvix status --format tsv myjob.sh.info.yaml) || exit 1
+IFS=$'\t' read -r job_id scheduler state terminal started <<< "$row"
+```
 
 ## orvix watch
 

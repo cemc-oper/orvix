@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -204,6 +205,12 @@ func TestSlurmStartJSON(t *testing.T) {
 			if tc.queue == "RUNNING" {
 				assert.Len(t, calls(), 2)
 			}
+			started := "null"
+			if tc.want != nil {
+				started = fmt.Sprint(tc.want)
+			}
+			tsv, _ := runCLI(t, 0, "status", "--format", "tsv", path)
+			assert.Equal(t, fmt.Sprintf("42\tslurm\t%s\t%t\t%s\n", obj["state"], obj["terminal"], started), tsv)
 			before := len(calls())
 			runCLI(t, 0, "status", path)
 			for _, c := range calls()[before:] {
@@ -211,5 +218,20 @@ func TestSlurmStartJSON(t *testing.T) {
 				assert.NotContains(t, c, "sacct -D")
 			}
 		})
+	}
+}
+
+func TestTSVOnlyEmitsFiveSafeFields(t *testing.T) {
+	rec := statusJSON{
+		JobID: "42", Scheduler: "slurm", State: "UNKNOWN",
+		RawState: "REQUEUED\nCANCELLED by 101\t",
+	}
+	line, err := rec.tsv()
+	require.NoError(t, err)
+	assert.Equal(t, "42\tslurm\tUNKNOWN\tfalse\tnull", line)
+	for _, id := range []string{"", "1\n2", "1\t2", "1\r2"} {
+		rec.JobID = id
+		_, err := rec.tsv()
+		assert.Error(t, err)
 	}
 }

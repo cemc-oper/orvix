@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -16,7 +17,7 @@ import (
 
 var statusFormat string
 
-// statusJSON is the machine-readable output of `status --format json`.
+// statusJSON holds the shared fields for both structured status formats.
 // State is the normalized scheduler-agnostic state; RawState keeps the
 // scheduler-native string for forensics.
 type statusJSON struct {
@@ -26,6 +27,18 @@ type statusJSON struct {
 	RawState  string `json:"raw_state"`
 	Terminal  bool   `json:"terminal"`
 	Started   *bool  `json:"started"` // nil means the submission history is inconclusive.
+}
+
+// TSV deliberately omits raw_state: it can contain spaces or multiple rows.
+func (s statusJSON) tsv() (string, error) {
+	if s.JobID == "" || strings.ContainsAny(s.JobID+s.Scheduler, "\t\r\n") {
+		return "", fmt.Errorf("invalid job identity for TSV output")
+	}
+	started := "null"
+	if s.Started != nil {
+		started = strconv.FormatBool(*s.Started)
+	}
+	return strings.Join([]string{s.JobID, s.Scheduler, s.State, strconv.FormatBool(s.Terminal), started}, "\t"), nil
 }
 
 func newStatusJSON(info *jobinfo.JobInfo, raw string, normalized scheduler.JobState) statusJSON {
@@ -46,8 +59,8 @@ For Slurm jobs with cluster metadata, a different local cluster produces
 UNKNOWN and a warning. If the cluster cannot be verified, the command fails.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if statusFormat != "text" && statusFormat != "json" {
-			return fmt.Errorf("unknown --format %q (want text or json)", statusFormat)
+		if statusFormat != "text" && statusFormat != "json" && statusFormat != "tsv" {
+			return fmt.Errorf("unknown --format %q (want text, json or tsv)", statusFormat)
 		}
 
 		p, err := filepath.Abs(args[0])
@@ -88,11 +101,20 @@ UNKNOWN and a warning. If the cluster cannot be verified, the command fails.`,
 		}
 		log.Debugf("[status] raw state: %q", st)
 
-		if statusFormat == "json" {
+		if statusFormat == "json" || statusFormat == "tsv" {
 			state := scheduler.NormalizeJobState(sched, info.JobID, st)
 			out := newStatusJSON(&info, st, state)
 			if backend, ok := sched.(scheduler.StartReporter); ok && state != scheduler.StateUnknown {
 				out.Started = backend.Started(info, state)
+			}
+			if statusFormat == "tsv" {
+				out.Scheduler = sched.Name()
+				line, err := out.tsv()
+				if err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(cmd.OutOrStdout(), line)
+				return err
 			}
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
 		}
@@ -106,6 +128,6 @@ UNKNOWN and a warning. If the cluster cannot be verified, the command fails.`,
 
 func init() {
 	statusCmd.Flags().StringVar(&statusFormat, "format", "text",
-		"output format: text (raw scheduler state or UNKNOWN if empty) or json (includes normalized state and nullable started)")
+		"output format: text (raw state), json, or tsv (job_id, scheduler, state, terminal, started)")
 	rootCmd.AddCommand(statusCmd)
 }

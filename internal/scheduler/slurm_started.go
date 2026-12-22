@@ -17,7 +17,7 @@ import (
 // distinguish a held job from one cancelled just after the batch step started.
 const startFields = "JobIDRaw,Cluster,User,WorkDir,Submit,State,Start,End,ElapsedRaw,AllocNodes,NodeList"
 
-// Started augments JSON status only. A failed secondary lookup must never turn
+// Started augments structured status only. A failed secondary lookup must never turn
 // an otherwise valid scheduler state into a failure or prove a negative.
 func (s *SLURM) Started(info jobinfo.JobInfo, state JobState) *bool {
 	if info.Cluster == nil || *info.Cluster == "" || info.User == "" || info.SubmitDir == "" || info.SubmittedAt.IsZero() {

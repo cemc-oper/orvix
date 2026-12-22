@@ -68,9 +68,14 @@ esac`,
 		var got statusJSON
 		require.NoError(t, json.Unmarshal([]byte(out), &got))
 		assert.Equal(t, statusJSON{JobID: "42", Scheduler: "donau", RawState: "FAILED", State: tc.state, Terminal: true}, got)
+		out, _ = runCLI(t, 0, "status", "--format", "tsv", path)
+		assert.Equal(t, "42\tdonau\t"+tc.state+"\ttrue\tnull\n", out)
 		out, _ = runCLI(t, 0, "watch", path)
 		assert.Contains(t, out, " "+tc.state+"\n")
-		want = append(want, "djob 42", "djob -L 42.0", "djob 42", "djob -L 42.0")
+		// JSON, TSV and watch each normalize the failed job exactly once.
+		for range 3 {
+			want = append(want, "djob 42", "djob -L 42.0")
+		}
 		assert.Equal(t, want, calls())
 	}
 }
