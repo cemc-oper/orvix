@@ -66,6 +66,7 @@
 信号阶段失败而作业仍存活时立即升级为普通 `scancel`；状态查询已查不到作业时视为终止成功。
 显式 `orvix kill -s <信号>` 保持单次发送语义，同样附加 `--full`。
 
+(donau)=
 ## Donau
 
 翻译结果为 `#DSUB` 行。组合参数只包含有效字段，两部分均缺失时省略整行。
@@ -97,10 +98,12 @@
 汇总查询失败或缺少匹配的状态时，兼容旧客户端的 `djob -L <id>.0` 中独立的 `STATE` 字段。
 `TASK_STATE`、`EXIT_CODE` 和 `TRACE_MESSAGE` 描述单个任务及其重试过程，不能单独判定整个作业已结束。
 
-若汇总状态为 `FAILED`，`status --format json` 和 `watch` 会查询 `djob -L <id>.0`，
-读取轨迹中属于该作业的最后一次结束原因。若该次 `[JOB_FINISH]` 明确记载
-`job terminated by user`，归一化状态为 `CANCELLED`，JSON 的 `raw_state` 保留 `FAILED`。
-原因缺失、详情查询失败或作业因其他原因失败时，归一化状态仍为 `FAILED`。
+JSON 和 TSV 通过一次 `djob -L <id>` 同时核对作业结束原因和启动记录。`watch` 只在
+汇总状态为 `FAILED` 时补查原因。最后一条作业事件必须是同一作业转入 `FAILED` 的
+`[JOB_FINISH]`。结束原因为 `job terminated by user` 时返回 `CANCELLED`，为
+`job time out` 时返回 `TIMEOUT`。其他原因、单独的终止请求、后续重试或无法确认的结果
+保留 `FAILED`。JSON 的 `raw_state` 和默认文本仍显示原始值。作业详情查不到时，
+可从 `djob -L <id>.0` 的作业级结束事件兼容读取原因，启动历史仍为 `null`。
 
 ## local
 
@@ -130,7 +133,7 @@
 | `COMPLETED` | COMPLETED | SUCCEEDED、COMPLETED、DONE、FINISHED | FINISHED |
 | `FAILED` | FAILED、NODE_FAIL、BOOT_FAIL、DEADLINE、PREEMPTED、OUT_OF_MEMORY、OOM | FAILED、FAILURE、ABORTED、BOOT_FAIL、NODE_FAIL、DEADLINE、PREEMPTED、OUT_OF_MEMORY、OOM | — |
 | `CANCELLED` | CANCELLED | CANCELLED、CANCELED，或 FAILED 且该作业的结束原因明确为用户终止 | — |
-| `TIMEOUT` | TIMEOUT | TIMEOUT | — |
+| `TIMEOUT` | TIMEOUT | TIMEOUT，或 FAILED 且作业结束原因为 job time out | — |
 | `UNKNOWN` | 其他 | 其他 | 其他 |
 
 归一化前的预处理两后端不同：
@@ -150,7 +153,18 @@ JSON 和 TSV 的 [started 字段](cli.md#orvix-status)独立表达同一次提�
 Slurm 按需调用 `scontrol show job` 区分首次排队与重排，并使用 `sacct -D` 保留多次分配与
 batch 步记录。通过集群、用户、工作目录和首次提交时间关联记账，允许 Slurm 秒级时间相对于
 提交记录提前最多 2 秒或滞后最多 30 秒。疑似未启动的取消需间隔半秒复核记账并确认已离队。
-此补充查询有 5 秒总时限。Donau 和 local 暂时返回 `null`。
+相应补充查询的总时限为 5 秒。
+
+Donau 使用作业号、属主、提交目录、生成脚本路径和作业创建时间核实提交身份。
+创建时间按提交时区解析，时间容差与 Slurm 相同。首次提交事件、重试次数和作业状态必须一致。
+
+- 有执行节点、有效启动时间和同一时刻进入 RUNNING 的 `JOB_EXECUTION` 时返回 `true`。
+- 若 COSCHED 作业仍在初始 WAITING 或 PENDING，未发生调度且没有启动时间、执行节点、
+  成功或失败任务，则可返回 `false`。此时作业仍可随时启动。
+- 只有从初始等待状态直接因用户取消结束、终态时间一致、未分配节点、没有启动记录、
+  仅一个失败任务且没有成功任务时，才确认取消的作业从未运行。中间仅接受本用户的取消请求。
+- 多个失败任务、调度下发、重试、历史冲突或无法核实的旧提交均不能证明未启动。
+  补充查询共用 5 秒预算。local 始终返回 `null`。
 
 ## 相关页面
 
@@ -158,5 +172,5 @@ batch 步记录。通过集群、用户、工作目录和首次提交时间关�
 - [命令参考](cli.md) — 各命令的选项、输出与退出码
 - [环境变量与默认值](configuration.md) — `ORVIX_SLURM_KILL_GRACE` 等
 
-核对：`internal/scheduler/{slurm,donau,local,state}.go`；
+核对：`internal/scheduler/{slurm,donau,donau_status,local,state}.go`；
 可用 `orvix generate --scheduler <后端> <脚本>` 实测指令输出。

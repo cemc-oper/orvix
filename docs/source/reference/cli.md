@@ -126,8 +126,13 @@ info 文件缺失、缺 `job_id`、后端未知、`--format` 非法或状态查�
 Slurm 的 JSON 和 TSV 查询按需读取调度器的控制器信息和记账。正在运行或有可关联的 batch 执行记录时为
 `true`。只有核实首次排队，或离队后两次一致的取消记账显示未分配节点、耗时零、无作业步和重排时，
 才返回 `false`。时间戳相同的作业也可能启动过。重排后已执行过的作业再次排队仍可返回 `true`。
-未能核实的旧提交、缺失或冲突的记录、补充查询失败，以及当前的 Donau 和 local 后端返回 `null`。
-补充查询只影响 `started`，不改变主查询的退出码。Orvix 不保存运行历史，也不回写提交记录。
+Donau 根据作业级详情核对本次提交、启动和终止历史。等待期间直接取消的单任务作业，
+确认从未分配或执行时为 `false`。调度已下发但无法确认是否启动时为 `null`。
+原始状态 `FAILED` 在明确用户取消或超时时分别归一化为 `CANCELLED` 或 `TIMEOUT`。
+详见[调度器映射](scheduler-mapping.md#donau)。
+
+无法核实的提交、冲突记录、补充查询失败和 local 的 `started` 均为 `null`。
+补充查询失败不改变主查询的退出码。Orvix 不保存运行历史，也不回写提交记录。
 
 **Bash 读取 TSV**　`--format tsv` 固定输出一行，无表头，依次为 `job_id`、`scheduler`、
 `state`、`terminal`、`started`。末列取值为 `true`、`false` 或字面量 `null`。

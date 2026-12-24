@@ -24,6 +24,9 @@ orvix status --format tsv myjob.sh.info.yaml     # Bash 可直接读取五列，
 出现 `null` 时证据不足，应保留记录稍后复核。不要根据时长为零推断作业从未执行。
 
 - SLURM 先查 `squeue`，查不到或报错时再查 `sacct`，以便取得已离开队列的作业状态。
+- Donau 的普通失败、用户取消和墙钟超时都可能显示为 `FAILED`。使用结构化状态查看
+  作业结束原因对应的 `FAILED`、`CANCELLED` 或 `TIMEOUT`。只有 `CANCELLED`、
+  `terminal=true`、`started=false` 同时成立时才能确认作业在启动前已取消。
 - **local 只有两种状态**：`RUNNING` 与 `FINISHED`，归一化后分别是 `RUNNING` 与
   `COMPLETED`，无法反映脚本是否成功。
 - 状态字符串里的限定后缀（如 sacct 的 `CANCELLED by 30255`、SLURM 20.11 的 `CANCELLED+`）
