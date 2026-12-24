@@ -31,6 +31,11 @@ JOB_END_TIME     2026/12/23 10:27:17
 JOB_TYPE COSCHED
 TASK_EXEC_NODES -
 EXEC_NODE_CNT 0
+TASK_WAITING_CNT 0
+TASK_PENDING_CNT 0
+TASK_RUNNING_CNT 0
+TASK_STOPPED_CNT 0
+TASK_SSTOPPED_CNT 0
 TASK_SUCCEEDED_CNT 0
 TASK_FAILED_CNT 1
 EXEC_PATH /scratch/test run
@@ -61,7 +66,7 @@ func TestDonauStructuredStatus(t *testing.T) {
 		started             *bool
 	}{
 		{"waiting cancellation", queuedDonau, "CANCELLED", new(false)},
-		{"pending cancellation", strings.ReplaceAll(queuedDonau, "WAITING", "PENDING"), "CANCELLED", new(false)},
+		{"pending cancellation", strings.ReplaceAll(queuedDonau, " WAITING", " PENDING"), "CANCELLED", new(false)},
 		{"running cancellation", ran, "CANCELLED", new(true)},
 		{"timeout", strings.ReplaceAll(ran, "job terminated by user", "job time out"), "TIMEOUT", new(true)},
 		{"business failure", strings.ReplaceAll(ran, "job terminated by user", "job failed"), "FAILED", new(true)},
@@ -125,6 +130,9 @@ esac`})
 		{"missing start field", "JOB_START_TIME", "OTHER_TIME"},
 		{"reported start", "JOB_START_TIME   -", "JOB_START_TIME   2026/12/23 10:27:17"},
 		{"unfinished", "JOB_END_TIME     2026/12/23 10:27:17", "JOB_END_TIME -"},
+		{"another active task", "TASK_RUNNING_CNT 0", "TASK_RUNNING_CNT 1"},
+		{"missing task count", "TASK_STOPPED_CNT", "OTHER_CNT"},
+		{"unsupported node count", "EXEC_NODE_CNT 0", "EXEC_NODE_CNT 2"},
 		{"multiple tasks", "TASK_FAILED_CNT 1", "TASK_FAILED_CNT 2"},
 		{"another trace", "TRACE_MESSAGE:", "TRACE_MESSAGE:\nTRACE_MESSAGE:"},
 		{"multiple jobs", "JOB_ID   42", "JOB_ID   42\nJOB_ID   42"},
@@ -176,4 +184,62 @@ esac`})
 	out, _ = runCLI(t, 0, "status", "--format", "tsv", path)
 	assert.Equal(t, "42\tdonau\tPENDING\tfalse\tnull\n", out)
 	assert.Equal(t, []string{"djob 42", "djob -L 42", "djob 42", "djob -L 42"}, calls())
+}
+
+// SC5 can report one node and an empty node list for a scheduled start.
+// Only matching job and task histories can disambiguate that combination.
+func TestDonauEmptyNodeListWithOneReportedNode(t *testing.T) {
+	path := donauInfo(t)
+	job := strings.Replace(queuedDonau, "EXEC_NODE_CNT 0", "EXEC_NODE_CNT 1", 1)
+	trace := job[strings.Index(job, "TRACE_MESSAGE:"):strings.Index(job, "JOB_CREATE_TIME")]
+	task := `JOB_ID 42
+TASK_INDEX 0
+PID -
+EXEC_NODE -
+TASK_STATE FAILED
+TASK_CURRENT_RETRY_TIMES 0
+` + trace + `USER demo
+TASK_CREATE_TIME 2026/12/23 10:27:16
+TASK_START_TIME -
+TASK_END_TIME 2026/12/23 10:27:17
+CMD /scratch/test run/task.job1.submit
+`
+	for _, tc := range []struct{ name, old, replacement string }{
+		{"confirmed", "", ""},
+		{"missing task", task, ""},
+		{"other job", "JOB_ID 42", "JOB_ID 420"},
+		{"other task", "TASK_INDEX 0", "TASK_INDEX 1"},
+		{"stale command", "CMD /scratch", "CMD /other"},
+		{"other owner", "USER demo", "USER other"},
+		{"other attempt", "10:27:16", "10:27:15"},
+		{"other end time", "TASK_END_TIME 2026/12/23 10:27:17", "TASK_END_TIME 2026/12/23 10:27:18"},
+		{"task retried", "RETRY_TIMES 0", "RETRY_TIMES 1"},
+		{"allocated node", "EXEC_NODE -", "EXEC_NODE node1"},
+		{"task started", "TASK_START_TIME -", "TASK_START_TIME 2026/12/23 10:27:16"},
+		{"task has pid", "PID -", "PID 12"},
+		{"state changed", "TASK_STATE FAILED", "TASK_STATE RUNNING"},
+		{"inconsistent trace", "[JOB_CTRL]", "[JOB_START]"},
+		{"missing task start", "TASK_START_TIME", "OTHER_TIME"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := stubNonSlurm(t, map[string]string{"djob": `case "$*" in
+  42) echo "JOB_ID JOB_STATE"; echo "42 FAILED" ;;
+  "-L 42") echo "$JOB" ;;
+  "-L 42.0") [[ -n "$DETAIL" ]] || exit 1; echo "$DETAIL" ;;
+  *) exit 1 ;;
+esac`})
+			t.Setenv("JOB", job)
+			detail := strings.ReplaceAll(task, tc.old, tc.replacement)
+			want := "null"
+			if tc.old == "" {
+				want = "false"
+			} else {
+				require.NotEqual(t, task, detail)
+			}
+			t.Setenv("DETAIL", detail)
+			out, _ := runCLI(t, 0, "status", "--format", "tsv", path)
+			assert.Equal(t, "42\tdonau\tCANCELLED\ttrue\t"+want+"\n", out)
+			assert.Equal(t, []string{"djob 42", "djob -L 42", "djob -L 42.0"}, calls())
+		})
+	}
 }

@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,7 +36,7 @@ func donauStatus(info jobinfo.JobInfo, raw string, state JobState) (JobState, *b
 	if legacy {
 		return state, nil
 	}
-	return state, donauStarted(info, raw, state, fields, events)
+	return state, donauStarted(ctx, info, raw, state, fields, events)
 }
 
 type donauEvent struct {
@@ -67,7 +68,10 @@ func parseDonauDetail(detail string) (map[string]string, []donauEvent) {
 		switch key {
 		case "JOB_ID", "USER", "CMD", "EXEC_PATH", "JOB_STATE", "JOB_CURRENT_RETRY_TIMES", "TRACE_MESSAGE:",
 			"JOB_CREATE_TIME", "JOB_START_TIME", "JOB_END_TIME", "JOB_TYPE", "JOB_CURRENT_OPERATION",
-			"EXEC_NODE_CNT", "TASK_EXEC_NODES", "TASK_SUCCEEDED_CNT", "TASK_FAILED_CNT":
+			"EXEC_NODE_CNT", "TASK_EXEC_NODES", "TASK_SUCCEEDED_CNT", "TASK_FAILED_CNT",
+			"TASK_WAITING_CNT", "TASK_PENDING_CNT", "TASK_RUNNING_CNT", "TASK_STOPPED_CNT", "TASK_SSTOPPED_CNT",
+			"TASK_INDEX", "PID", "EXEC_NODE", "TASK_STATE", "TASK_CURRENT_RETRY_TIMES",
+			"TASK_CREATE_TIME", "TASK_START_TIME", "TASK_END_TIME":
 			if _, exists := fields[key]; exists {
 				return nil, nil
 			}
@@ -94,7 +98,7 @@ func donauFailure(id, message string) JobState {
 
 const donauStamp = "2006/01/02 15:04:05"
 
-func donauStarted(info jobinfo.JobInfo, raw string, state JobState, f map[string]string, events []donauEvent) *bool {
+func donauStarted(ctx context.Context, info jobinfo.JobInfo, raw string, state JobState, f map[string]string, events []donauEvent) *bool {
 	if info.User == "" || info.SubmitDir == "" || info.ScriptGenerated == "" || info.SubmittedAt.IsZero() ||
 		f["JOB_ID"] != info.JobID || f["USER"] != info.User || f["EXEC_PATH"] != info.SubmitDir ||
 		f["CMD"] != info.ScriptGenerated || f["JOB_STATE"] != raw || f["JOB_CURRENT_RETRY_TIMES"] != "0" {
@@ -132,16 +136,19 @@ func donauStarted(info jobinfo.JobInfo, raw string, state JobState, f map[string
 
 	// A missing launch by itself is inconclusive. Require the original
 	// unallocated job, with no intervening dispatch, retry or unknown event.
-	if f["JOB_TYPE"] != "COSCHED" || f["JOB_CURRENT_OPERATION"] != "EMPTY" || f["EXEC_NODE_CNT"] != "0" ||
+	if f["JOB_TYPE"] != "COSCHED" || f["JOB_CURRENT_OPERATION"] != "EMPTY" ||
 		f["TASK_EXEC_NODES"] != "-" || f["TASK_SUCCEEDED_CNT"] != "0" {
 		return nil
 	}
-	if state == StatePending && len(events) == 1 && initial == raw && f["JOB_END_TIME"] == "-" && f["TASK_FAILED_CNT"] == "0" {
+	if state == StatePending && f["EXEC_NODE_CNT"] == "0" && len(events) == 1 &&
+		initial == raw && f["JOB_END_TIME"] == "-" && f["TASK_FAILED_CNT"] == "0" {
 		return new(false)
 	}
 	last := events[len(events)-1]
 	ended, err := time.ParseInLocation(donauStamp, f["JOB_END_TIME"], created.Location())
-	if raw != "FAILED" || state != StateCancelled || f["TASK_FAILED_CNT"] != "1" || err != nil || ended.Before(created) ||
+	if raw != "FAILED" || state != StateCancelled || f["TASK_FAILED_CNT"] != "1" ||
+		f["TASK_WAITING_CNT"] != "0" || f["TASK_PENDING_CNT"] != "0" || f["TASK_RUNNING_CNT"] != "0" ||
+		f["TASK_STOPPED_CNT"] != "0" || f["TASK_SSTOPPED_CNT"] != "0" || err != nil || ended.Before(created) ||
 		last.stamp != f["JOB_END_TIME"] || !strings.HasPrefix(last.message, "[JOB_FINISH] "+job+" state is from "+initial+" to FAILED,") {
 		return nil
 	}
@@ -151,5 +158,30 @@ func donauStarted(info jobinfo.JobInfo, raw string, state JobState, f map[string
 			return nil
 		}
 	}
-	return new(false)
+	switch f["EXEC_NODE_CNT"] {
+	case "0":
+		return new(false)
+	case "1":
+		// A scheduled SC5 job can report one node despite an empty node
+		// list. Only this single failed task can resolve that discrepancy.
+		return donauCheckSingleTask(ctx, info, f, events)
+	}
+	return nil
+}
+
+func donauCheckSingleTask(ctx context.Context, info jobinfo.JobInfo, f map[string]string, events []donauEvent) *bool {
+	detail, err := queryDjob(ctx, "-L", info.JobID+".0")
+	if err != nil {
+		return nil
+	}
+	task, trace := parseDonauDetail(detail)
+	if task["JOB_ID"] == info.JobID && task["TASK_INDEX"] == "0" &&
+		task["USER"] == info.User && task["CMD"] == info.ScriptGenerated &&
+		task["TASK_CREATE_TIME"] == f["JOB_CREATE_TIME"] && task["TASK_END_TIME"] == f["JOB_END_TIME"] &&
+		task["TASK_STATE"] == "FAILED" && task["TASK_CURRENT_RETRY_TIMES"] == "0" &&
+		task["TASK_START_TIME"] == "-" && task["EXEC_NODE"] == "-" && task["PID"] == "-" &&
+		slices.Equal(trace, events) {
+		return new(false)
+	}
+	return nil
 }
