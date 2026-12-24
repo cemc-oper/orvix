@@ -102,11 +102,9 @@ UNKNOWN and a warning. If the cluster cannot be verified, the command fails.`,
 		log.Debugf("[status] raw state: %q", st)
 
 		if statusFormat == "json" || statusFormat == "tsv" {
-			state := scheduler.NormalizeJobState(sched, info.JobID, st)
+			state, started := scheduler.StatusDetails(sched, info, st)
 			out := newStatusJSON(&info, st, state)
-			if backend, ok := sched.(scheduler.StartReporter); ok && state != scheduler.StateUnknown {
-				out.Started = backend.Started(info, state)
-			}
+			out.Started = started
 			if statusFormat == "tsv" {
 				out.Scheduler = sched.Name()
 				line, err := out.tsv()

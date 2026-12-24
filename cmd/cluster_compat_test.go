@@ -31,7 +31,7 @@ func TestDonauClusterIsolation(t *testing.T) {
 		"djob": `case "$*" in
   42) echo "JOB_ID JOB_STATE"; echo "42 $DONAU_STATE" ;;
   "-T 42") exit 0 ;;
-  "-L 42.0")
+  "-L 42")
     echo "TRACE_MESSAGE:"
     echo "  2026/12/08 07:10:09 : [JOB_FINISH] Job 42 state is from RUNNING to FAILED, reason: $DONAU_REASON."
     ;;
@@ -62,6 +62,7 @@ esac`,
 	for _, tc := range []struct{ reason, state string }{
 		{"job terminated by user", "CANCELLED"},
 		{"job build failed", "FAILED"},
+		{"job time out", "TIMEOUT"},
 	} {
 		t.Setenv("DONAU_REASON", tc.reason)
 		out, _ = runCLI(t, 0, "status", "--format", "json", path)
@@ -74,7 +75,7 @@ esac`,
 		assert.Contains(t, out, " "+tc.state+"\n")
 		// JSON, TSV and watch each normalize the failed job exactly once.
 		for range 3 {
-			want = append(want, "djob 42", "djob -L 42.0")
+			want = append(want, "djob 42", "djob -L 42")
 		}
 		assert.Equal(t, want, calls())
 	}
