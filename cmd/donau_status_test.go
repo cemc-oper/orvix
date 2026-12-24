@@ -142,3 +142,38 @@ esac`})
 		})
 	}
 }
+
+func TestDonauTaskFallbackCannotProveJobNeverRan(t *testing.T) {
+	calls := stubNonSlurm(t, map[string]string{"djob": `case "$*" in
+  42) echo "JOB_ID JOB_STATE"; echo "42 FAILED" ;;
+  "-L 42") exit 1 ;;
+  "-L 42.0") echo "$DETAIL" ;;
+  "-T 42") exit 0 ;;
+  *) exit 1 ;;
+esac`})
+	path := donauInfo(t)
+	t.Setenv("DETAIL", queuedDonau)
+	out, _ := runCLI(t, 0, "status", "--format", "tsv", path)
+	assert.Equal(t, "42\tdonau\tCANCELLED\ttrue\tnull\n", out)
+	runCLI(t, 0, "kill", path)
+	assert.Equal(t, []string{"djob 42", "djob -L 42", "djob -L 42.0", "djob -T 42"}, calls())
+}
+
+func TestDonauWaitingStatus(t *testing.T) {
+	calls := stubNonSlurm(t, map[string]string{"djob": `case "$*" in
+  42) echo "JOB_ID JOB_STATE"; echo "42 WAITING" ;;
+  "-L 42") echo "$DETAIL" ;;
+  *) exit 1 ;;
+esac`})
+	path := donauInfo(t)
+	before, _, _ := strings.Cut(queuedDonau, "    2026/12/23 10:27:17")
+	_, after, _ := strings.Cut(queuedDonau, "JOB_CREATE_TIME")
+	detail := strings.NewReplacer("JOB_STATE   FAILED", "JOB_STATE   WAITING", "JOB_END_TIME     2026/12/23 10:27:17", "JOB_END_TIME -", "TASK_FAILED_CNT 1", "TASK_FAILED_CNT 0").Replace(before + "JOB_CREATE_TIME" + after)
+	t.Setenv("DETAIL", detail)
+	out, _ := runCLI(t, 0, "status", "--format", "tsv", path)
+	assert.Equal(t, "42\tdonau\tPENDING\tfalse\tfalse\n", out)
+	t.Setenv("DETAIL", queuedDonau)
+	out, _ = runCLI(t, 0, "status", "--format", "tsv", path)
+	assert.Equal(t, "42\tdonau\tPENDING\tfalse\tnull\n", out)
+	assert.Equal(t, []string{"djob 42", "djob -L 42", "djob 42", "djob -L 42"}, calls())
+}
